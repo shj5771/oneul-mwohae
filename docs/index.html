@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>떨이보드 — 부산 체험·레저 할인 모아보기</title>
+<meta name="description" content="심심할 때 켜는 앱. 부산 근처 체험·레저·테마파크 할인을 여러 플랫폼에서 모아 할인율·마감 임박·거리순으로 보여줍니다.">
+<style>
+  :root {
+    --bg: #fffaf3;
+    --surface: #ffffff;
+    --text: #1f1a14;
+    --muted: #6b6257;
+    --accent: #e8590c;
+    --accent-soft: #fff0e6;
+    --border: #eee3d6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17140f;
+      --surface: #211d17;
+      --text: #f4ede4;
+      --muted: #a89d90;
+      --accent: #ff8a3d;
+      --accent-soft: #33241a;
+      --border: #3a3229;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    line-height: 1.6;
+    word-break: keep-all;
+  }
+  main { max-width: 720px; margin: 0 auto; padding: 56px 16px 72px; }
+  .badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  h1 { font-size: clamp(36px, 8vw, 52px); margin: 16px 0 8px; letter-spacing: -0.02em; }
+  .lead { font-size: 19px; color: var(--muted); margin: 0 0 40px; }
+  .cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 48px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px;
+  }
+  .card .pct { font-size: 28px; font-weight: 800; color: var(--accent); }
+  .card .name { font-weight: 600; }
+  .card .meta { font-size: 14px; color: var(--muted); }
+  h2 { font-size: 22px; margin: 40px 0 12px; }
+  ul { padding-left: 20px; margin: 0; }
+  li { margin-bottom: 8px; }
+  .note { font-size: 14px; color: var(--muted); }
+  footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <span class="badge">준비 중 · 부산 먼저</span>
+  <h1>떨이보드</h1>
+  <p class="lead">"주말에 뭐 하지?" 싶을 때 켜는 앱.<br>부산 근처 체험·레저·테마파크 할인을 한곳에 모아 보여줍니다.</p>
+
+  <div class="cards" aria-label="이런 할인을 보여줄 예정이에요 (예시)">
+    <div class="card">
+      <div class="pct">50%</div>
+      <div class="name">요트 투어</div>
+      <div class="meta">해운대 · 3.2km · 이번 주 마감</div>
+    </div>
+    <div class="card">
+      <div class="pct">35%</div>
+      <div class="name">바다낚시 체험</div>
+      <div class="meta">기장 · 18km</div>
+    </div>
+    <div class="card">
+      <div class="pct">30%</div>
+      <div class="name">테마파크 자유이용권</div>
+      <div class="meta">부산 근교 · 오늘까지</div>
+    </div>
+  </div>
+  <p class="note">위 카드는 화면 예시이며 실제 상품이 아닙니다.</p>
+
+  <h2>어떤 서비스인가요</h2>
+  <ul>
+    <li>여러 여행·체험 플랫폼에 흩어진 할인 상품을 모아 <strong>할인율 높은 순, 마감 임박 순, 가까운 순</strong>으로 보여줍니다.</li>
+    <li>브랜드 앱 쿠폰이 아니라, 테마파크·체험·레저·공연처럼 "할 거리" 할인에 집중합니다.</li>
+    <li>여러 곳에 올라온 같은 상품은 하나로 묶어 어디가 가장 싼지 비교해 드릴 예정입니다.</li>
+    <li>상품을 누르면 판매처 페이지로 이동하며, 결제는 판매처에서 이루어집니다.</li>
+  </ul>
+
+  <h2>안내</h2>
+  <p>떨이보드는 일부 판매처의 제휴(파트너) 링크를 사용합니다. 링크를 통해 구매하시면 떨이보드가 판매처로부터 소정의 수수료를 받을 수 있으며, 구매하시는 가격에는 영향이 없습니다.</p>
+
+  <footer>
+    © 2026 떨이보드 · 개인 프로젝트
+  </footer>
+</main>
+</body>
+</html>

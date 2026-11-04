@@ -1,0 +1,21 @@
+services:
+  db:
+    build: ./db
+    image: ddeoli-postgis:17
+    container_name: ddeoli-db
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_DB: ddeoli
+      POSTGRES_USER: ddeoli
+      POSTGRES_PASSWORD: ddeoli
+    volumes:
+      - ddeoli-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "ddeoli"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  ddeoli-db:
