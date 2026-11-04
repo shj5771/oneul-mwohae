@@ -6,7 +6,8 @@
 
 ```bash
 docker compose up -d          # PostgreSQL 17 + PostGIS (db/Dockerfile로 직접 빌드)
-./gradlew bootRun
+# .env 에 TOURAPI_SERVICE_KEY=... (git 제외). 키가 없으면 TourAPI 소스는 등록되지 않는다
+./gradlew bootRun --args='--oneulmwohae.collection.run-on-startup=true'   # 뜨자마자 한 번 수집
 ./gradlew test                # Testcontainers. compose 이미지(oneulmwohae-postgis:17)가 먼저 빌드돼 있어야 함
 ```
 
@@ -35,6 +36,20 @@ ListingWriter (@Transactional)
 | fetch와 저장을 분리 | 외부 API가 느려도 DB 트랜잭션·커넥션을 잡고 있지 않게 |
 | 수집량 급감 시 만료 생략 | 파서가 조용히 깨져 200건 중 5건만 가져오면, 나머지 195건이 전부 만료되는 사고를 막음. 기준은 최근 성공 5회 평균의 50% (`oneulmwohae.collection.*`) |
 | 가격 이력은 바뀔 때만 저장 | 3시간마다 수집해도 행이 쌓이지 않음. 가짜 할인(할인 직전 정가 인상) 탐지의 원천 데이터 |
+
+## 데이터 소스
+
+| 소스 | 상태 | 주는 것 | 비고 |
+|---|---|---|---|
+| TourAPI (한국관광공사) | 연결됨 | 부산 레포츠 61건, 진행 중·예정 축제. 좌표·주소·이미지·행사 기간 | 가격 없음. 상품 링크가 없어서 카카오맵 링크로 대신함 |
+| 마이리얼트립 | 다음 | 부산 투어·티켓 283개. 시작가·평점·링크 | 정가·좌표 없음 |
+
+TourAPI 응답의 특이한 점과 대응:
+
+- 키 오류 같은 응답은 `_type=json`을 줘도 XML로 온다 → JSON이 아니면 실패로 기록
+- 0건이면 `items`가 `""`, 1건이면 `item`이 배열이 아니라 객체 → 둘 다 처리
+- 네트워크 오류 메시지에 서비스 키가 든 URL이 그대로 들어감 → 오류를 감싸서 키가 로그나 DB에 남지 않게
+- `totalCount`가 잘못 와도 호출 한도(하루 1,000건)를 다 쓰지 않도록 페이지 수 상한 20
 
 ## 피드 API
 
@@ -67,7 +82,7 @@ GET /api/deals?lat=35.1587&lng=129.1604&radiusKm=20&sort=DISTANCE&minDiscount=30
 
 ## 다음 단계
 
-1. 소스 어댑터: 마이리얼트립 파트너 API, TourAPI (API 키 발급 대기), 프립 (약관 확인 후)
+1. 소스 어댑터: 마이리얼트립 (MCP 응답 파싱, 매일 가격 기록으로 가격 인하 직접 계산), 프립 (약관 확인 후)
 2. 동일상품 매칭: pg_trgm 유사도 + 거리 조건, 직접 만든 라벨 데이터로 정밀도/재현율 측정
 3. 피드 성능 측정: 더미 데이터 수십만 건으로 EXPLAIN, 정렬별 p95
 4. 가짜 할인 탐지: price_snapshot 기반

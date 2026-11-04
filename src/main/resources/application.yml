@@ -1,4 +1,7 @@
 spring:
+  config:
+    # API 키는 git 에 올리지 않는 .env 에 둔다 (MYREALTRIP_API_KEY, TOURAPI_SERVICE_KEY)
+    import: optional:file:.env[.properties]
   application:
     name: oneul-mwohae
   datasource:
@@ -23,3 +26,14 @@ oneulmwohae:
     min-fetch-ratio: 0.5
     # 평균을 낼 최근 성공 수집 횟수
     baseline-runs: 5
+    # 앱이 뜨자마자 한 번 수집 (로컬 확인용)
+    run-on-startup: false
+
+  tourapi:
+    service-key: ${TOURAPI_SERVICE_KEY:}
+    base-url: https://apis.data.go.kr/B551011/KorService2
+    region-code: "26"
+    content-types: [28]
+    include-festivals: true
+    page-size: 100
+    timeout: 10s

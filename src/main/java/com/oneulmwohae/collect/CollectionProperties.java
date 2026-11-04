@@ -7,6 +7,7 @@ public record CollectionProperties(
         boolean enabled,
         String cron,
         double minFetchRatio,
-        int baselineRuns
+        int baselineRuns,
+        boolean runOnStartup
 ) {
 }

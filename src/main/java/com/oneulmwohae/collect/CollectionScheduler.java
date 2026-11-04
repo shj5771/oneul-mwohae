@@ -1,6 +1,8 @@
 package com.oneulmwohae.collect;
 
 import org.slf4j.MDC;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -15,10 +17,20 @@ public class CollectionScheduler {
 
     private final ObjectProvider<DealSource> sources;
     private final CollectionService collectionService;
+    private final CollectionProperties properties;
 
-    public CollectionScheduler(ObjectProvider<DealSource> sources, CollectionService collectionService) {
+    public CollectionScheduler(ObjectProvider<DealSource> sources, CollectionService collectionService,
+                               CollectionProperties properties) {
         this.sources = sources;
         this.collectionService = collectionService;
+        this.properties = properties;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void collectOnStartup() {
+        if (properties.runOnStartup()) {
+            collectAll();
+        }
     }
 
     @Scheduled(cron = "${oneulmwohae.collection.cron}")

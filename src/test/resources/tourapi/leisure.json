@@ -1,0 +1,98 @@
+{
+ "response": {
+  "header": {
+   "resultCode": "0000",
+   "resultMsg": "OK"
+  },
+  "body": {
+   "items": {
+    "item": [
+     {
+      "addr1": "부산광역시 수영구 남천동",
+      "addr2": "",
+      "areacode": "6",
+      "cat1": "A03",
+      "cat2": "A0301",
+      "cat3": "A03010200",
+      "contentid": "2708019",
+      "contenttypeid": "28",
+      "createdtime": "20210304011834",
+      "firstimage": "",
+      "firstimage2": "",
+      "cpyrhtDivCd": "",
+      "mapx": "129.1146732910",
+      "mapy": "35.1477386656",
+      "mlevel": "6",
+      "modifiedtime": "20250307103416",
+      "sigungucode": "12",
+      "tel": "",
+      "title": "광안리 SUP Zone",
+      "zipcode": "48304",
+      "lDongRegnCd": "26",
+      "lDongSignguCd": "500",
+      "lclsSystm1": "LS",
+      "lclsSystm2": "LS02",
+      "lclsSystm3": "LS021400"
+     },
+     {
+      "addr1": "부산광역시 수영구 광안해변로54번길 222 광안리 해양레포츠센터",
+      "addr2": "",
+      "areacode": "",
+      "cat1": "",
+      "cat2": "",
+      "cat3": "",
+      "contentid": "2991028",
+      "contenttypeid": "28",
+      "createdtime": "20230621100911",
+      "firstimage": "https://tong.visitkorea.or.kr/cms/resource/05/2991005_image2_1.jpg",
+      "firstimage2": "https://tong.visitkorea.or.kr/cms/resource/05/2991005_image3_1.jpg",
+      "cpyrhtDivCd": "Type3",
+      "mapx": "129.1153253422",
+      "mapy": "35.1461442118",
+      "mlevel": "6",
+      "modifiedtime": "20260804084150",
+      "sigungucode": "",
+      "tel": "",
+      "title": "광안리 해양레포츠센터",
+      "zipcode": "48305",
+      "lDongRegnCd": "26",
+      "lDongSignguCd": "500",
+      "lclsSystm1": "LS",
+      "lclsSystm2": "LS02",
+      "lclsSystm3": "LS021400"
+     },
+     {
+      "addr1": "부산광역시 서구 꽃마을로156번길 109",
+      "addr2": "(서대신동3가)",
+      "areacode": "",
+      "cat1": "",
+      "cat2": "",
+      "cat3": "",
+      "contentid": "2661479",
+      "contenttypeid": "28",
+      "createdtime": "20200630020018",
+      "firstimage": "https://tong.visitkorea.or.kr/cms/resource/77/3049177_image2_1.JPG",
+      "firstimage2": "https://tong.visitkorea.or.kr/cms/resource/77/3049177_image3_1.JPG",
+      "cpyrhtDivCd": "Type3",
+      "mapx": "129.0096907503",
+      "mapy": "35.1255490417",
+      "mlevel": "6",
+      "modifiedtime": "20260806132805",
+      "sigungucode": "",
+      "tel": "",
+      "title": "구덕야영장",
+      "zipcode": "49200",
+      "lDongRegnCd": "26",
+      "lDongSignguCd": "140",
+      "lclsSystm1": "AC",
+      "lclsSystm2": "AC05",
+      "lclsSystm3": "AC050100"
+     }
+    ]
+   },
+   "numOfRows": 3,
+   "pageNo": 1,
+   "totalCount": 3
+  }
+ }
+}
