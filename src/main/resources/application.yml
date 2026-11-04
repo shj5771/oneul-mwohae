@@ -38,6 +38,7 @@ oneulmwohae:
     region-code: "26"
     content-types: [28]
     include-festivals: true
+    place-content-types: [12, 14, 28]
     page-size: 100
     timeout: 10s
 
@@ -61,3 +62,13 @@ oneulmwohae:
     timeout: 30s
     max-pages-per-search: 20
     max-rate-limit-retries: 3
+
+  matching:
+    enabled: true
+    cron: "0 15 * * * *"
+    sources: [MYREALTRIP]
+    categories: [TICKET, ACTIVITY, KIDS, SPA, CLASS]
+    # 라벨 데이터(src/test/resources/matching)로 정한 값. 바꾸면 PlaceMatcherEvaluationTest 로 다시 잴 것
+    min-score: 0.5
+    min-margin: 0.1
+    catalog-max-age: 24h

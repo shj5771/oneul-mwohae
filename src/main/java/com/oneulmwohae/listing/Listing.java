@@ -53,6 +53,10 @@ public class Listing {
     private String address;
     private Instant saleEndsAt;
 
+    /** 장소 매칭 결과 (PlaceMatcher 가 SQL 로 갱신한다) */
+    @Column(insertable = false, updatable = false)
+    private Long placeId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ListingStatus status;
@@ -107,9 +111,13 @@ public class Listing {
         category = c.category();
         price = c.price();
         originalPrice = c.originalPrice();
-        location = c.hasLocation()
-                ? WGS84.createPoint(new Coordinate(c.longitude(), c.latitude()))
-                : null;
+        if (c.hasLocation()) {
+            location = WGS84.createPoint(new Coordinate(c.longitude(), c.latitude()));
+        } else if (placeId == null) {
+            location = null;
+        }
+        // 소스가 위치를 안 주고 장소 매칭으로 위치를 얻은 상품은 그 위치를 유지한다.
+        // 내용이 바뀌면 updated_at 이 갱신돼서 다음 매칭 때 다시 비교된다.
         address = c.address();
         saleEndsAt = c.saleEndsAt();
         status = ListingStatus.ACTIVE;

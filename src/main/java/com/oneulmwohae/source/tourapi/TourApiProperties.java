@@ -18,6 +18,8 @@ public record TourApiProperties(
         /** areaBasedList2 로 가져올 관광타입. 28 = 레포츠 (축제는 searchFestival2 로 따로 가져온다) */
         List<Integer> contentTypes,
         boolean includeFestivals,
+        /** 위치 매칭용 장소 목록에 넣을 관광타입. 12 관광지, 14 문화시설, 28 레포츠 */
+        List<Integer> placeContentTypes,
         int pageSize,
         Duration timeout
 ) {

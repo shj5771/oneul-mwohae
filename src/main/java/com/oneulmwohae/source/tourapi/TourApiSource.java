@@ -27,8 +27,6 @@ public class TourApiSource implements DealSource {
 
     static final ZoneId KST = ZoneId.of("Asia/Seoul");
     private static final DateTimeFormatter YYYYMMDD = DateTimeFormatter.BASIC_ISO_DATE;
-    /** 페이지 수 상한. totalCount 가 잘못 오더라도 무한 루프·호출 한도 소진을 막는다. */
-    private static final int MAX_PAGES = 20;
 
     private final TourApiClient client;
     private final TourApiProperties properties;
@@ -53,7 +51,7 @@ public class TourApiSource implements DealSource {
             params.put("lDongRegnCd", properties.regionCode());
             params.put("contentTypeId", contentType.toString());
             params.put("arrange", "C"); // 수정일순: 페이지를 넘기는 사이 순서가 덜 흔들린다
-            for (JsonNode item : fetchAll("areaBasedList2", params)) {
+            for (JsonNode item : TourApiPager.fetchAll(client, properties, "areaBasedList2", params)) {
                 result.add(toListing(item, categoryOf(contentType), null));
             }
         }
@@ -63,7 +61,7 @@ public class TourApiSource implements DealSource {
             params.put("lDongRegnCd", properties.regionCode());
             // 이 날짜 이후에 진행 중인 행사가 온다 (이미 시작해 진행 중인 행사 포함)
             params.put("eventStartDate", today.format(YYYYMMDD));
-            for (JsonNode item : fetchAll("searchFestival2", params)) {
+            for (JsonNode item : TourApiPager.fetchAll(client, properties, "searchFestival2", params)) {
                 LocalDate end = parseDate(item.path("eventenddate").asString(""));
                 if (end != null && end.isBefore(today)) {
                     continue; // 끝난 행사
@@ -73,21 +71,6 @@ public class TourApiSource implements DealSource {
             }
         }
         return result;
-    }
-
-    private List<JsonNode> fetchAll(String operation, Map<String, String> baseParams) {
-        List<JsonNode> all = new ArrayList<>();
-        for (int page = 1; page <= MAX_PAGES; page++) {
-            Map<String, String> params = new LinkedHashMap<>(baseParams);
-            params.put("numOfRows", Integer.toString(properties.pageSize()));
-            params.put("pageNo", Integer.toString(page));
-            TourApiPage result = TourApiPage.parse(operation, client.get(operation, params));
-            all.addAll(result.items());
-            if (result.items().isEmpty() || all.size() >= result.totalCount()) {
-                return all;
-            }
-        }
-        throw new TourApiException(operation + " 페이지 수가 상한(" + MAX_PAGES + ")을 넘음");
     }
 
     static CollectedListing toListing(JsonNode item, String category, Instant saleEndsAt) {

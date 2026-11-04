@@ -134,7 +134,7 @@ class TourApiSourceTest {
     void 네트워크_오류_메시지에_서비스키가_새지_않는다() {
         String secretKey = "SECRET-KEY-123";
         TourApiProperties props = new TourApiProperties(secretKey, "http://127.0.0.1:1/B551011/KorService2",
-                "26", List.of(28), false, 100, Duration.ofSeconds(2));
+                "26", List.of(28), false, List.of(), 100, Duration.ofSeconds(2));
 
         assertThatThrownBy(() -> new HttpTourApiClient(props).get("areaBasedList2", Map.of()))
                 .isInstanceOf(TourApiException.class)
@@ -148,7 +148,7 @@ class TourApiSourceTest {
     }
 
     private static TourApiProperties props(List<Integer> types, boolean festivals) {
-        return new TourApiProperties("k", "http://unused", "26", types, festivals, 100, Duration.ofSeconds(5));
+        return new TourApiProperties("k", "http://unused", "26", types, festivals, List.of(), 100, Duration.ofSeconds(5));
     }
 
     private static String page(int total, String... ids) {

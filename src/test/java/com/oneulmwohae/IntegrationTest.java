@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Primary;
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest(properties = "oneulmwohae.collection.enabled=false")
+@SpringBootTest(properties = {"oneulmwohae.collection.enabled=false", "oneulmwohae.matching.enabled=false"})
 @AutoConfigureMockMvc
 @Import({TestcontainersConfig.class, IntegrationTest.ClockConfig.class})
 public @interface IntegrationTest {

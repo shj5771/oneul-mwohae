@@ -5,7 +5,8 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.scheduling.annotation.SchedulingConfigurer;
 import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 import org.springframework.stereotype.Component;
@@ -15,7 +16,6 @@ import org.springframework.stereotype.Component;
  * 한 소스가 실패해도 다른 소스에는 영향이 없다 (CollectionService 가 예외를 기록하고 끝낸다).
  */
 @Component
-@EnableScheduling
 @ConditionalOnProperty(prefix = "oneulmwohae.collection", name = "enabled", havingValue = "true")
 public class CollectionScheduler implements SchedulingConfigurer {
 
@@ -37,6 +37,7 @@ public class CollectionScheduler implements SchedulingConfigurer {
     }
 
     @EventListener(ApplicationReadyEvent.class)
+    @Order(Ordered.HIGHEST_PRECEDENCE)
     public void collectOnStartup() {
         if (properties.runOnStartup()) {
             sources.orderedStream().forEach(this::collect);
