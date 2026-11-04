@@ -16,6 +16,15 @@ public interface ListingRepository extends JpaRepository<Listing, Long> {
 
     Optional<Listing> findBySourceAndExternalId(SourceType source, String externalId);
 
+    /** 오래된 가격 인하 표시를 내린다. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update Listing l
+               set l.dropReferencePrice = null, l.priceDroppedAt = null
+             where l.source = :source and l.priceDroppedAt < :before
+            """)
+    int clearPriceDropsBefore(@Param("source") SourceType source, @Param("before") Instant before);
+
     /** 이번 수집(seenBefore 이후)에서 한 번도 보이지 않은 ACTIVE 상품을 만료 처리한다. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""

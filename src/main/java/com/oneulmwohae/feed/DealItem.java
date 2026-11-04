@@ -13,7 +13,15 @@ public record DealItem(
         String category,
         Integer price,
         Integer originalPrice,
+        /** 판매처가 준 정가 대비 할인율 */
         int discountRate,
+        /** 최근 30일 최저가 대비 인하율 (정가가 없는 소스용) */
+        int dropRate,
+        /** 인하 기준가 (최근 30일 최저가) */
+        Integer dropReferencePrice,
+        Instant priceDroppedAt,
+        /** 할인순 정렬 기준: discountRate 와 dropRate 중 큰 값 */
+        int dealRate,
         Instant saleEndsAt,
         String address,
         /** 요청에 위치가 있을 때만 값이 있다 */

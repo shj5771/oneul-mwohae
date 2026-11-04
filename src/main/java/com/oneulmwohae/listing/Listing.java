@@ -53,6 +53,10 @@ public class Listing {
     private String address;
     private Instant saleEndsAt;
 
+    /** 가격 인하 기준가(직전 30일 최저가). 인하가 아니면 null */
+    private Integer dropReferencePrice;
+    private Instant priceDroppedAt;
+
     /** 장소 매칭 결과 (PlaceMatcher 가 SQL 로 갱신한다) */
     @Column(insertable = false, updatable = false)
     private Long placeId;
@@ -100,6 +104,20 @@ public class Listing {
         return true;
     }
 
+    /**
+     * 가격이 바뀐 뒤 호출한다. 새 가격이 기준가(직전 30일 최저가)보다 낮으면 인하로 기록하고,
+     * 아니면(올랐거나, 올렸다 내린 가짜 할인) 인하 표시를 지운다.
+     */
+    public void recordPriceChange(Integer lowestBefore, Instant now) {
+        if (price != null && lowestBefore != null && price < lowestBefore) {
+            dropReferencePrice = lowestBefore;
+            priceDroppedAt = now;
+        } else {
+            dropReferencePrice = null;
+            priceDroppedAt = null;
+        }
+    }
+
     public boolean priceDiffers(CollectedListing c) {
         return !Objects.equals(price, c.price()) || !Objects.equals(originalPrice, c.originalPrice());
     }
@@ -133,6 +151,8 @@ public class Listing {
     public String getUrl() { return url; }
     public Integer getPrice() { return price; }
     public Integer getOriginalPrice() { return originalPrice; }
+    public Integer getDropReferencePrice() { return dropReferencePrice; }
+    public Instant getPriceDroppedAt() { return priceDroppedAt; }
     public Point getLocation() { return location; }
     public ListingStatus getStatus() { return status; }
     public Instant getLastSeenAt() { return lastSeenAt; }

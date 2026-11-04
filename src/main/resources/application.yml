@@ -63,6 +63,10 @@ oneulmwohae:
     max-pages-per-search: 20
     max-rate-limit-retries: 3
 
+  price-drop:
+    lookback: 30d
+    show-for: 14d
+
   # 로컬 확인 화면용 API (/api/admin/*). 인증이 없으니 운영에서는 켜지 말 것
   admin:
     enabled: false

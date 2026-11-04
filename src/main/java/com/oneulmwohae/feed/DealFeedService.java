@@ -44,7 +44,8 @@ public class DealFeedService {
 
         StringBuilder sql = new StringBuilder("""
                 SELECT l.id, l.source, l.title, l.url, l.image_url, l.category,
-                       l.price, l.original_price, l.discount_rate, l.sale_ends_at, l.address,
+                       l.price, l.original_price, l.discount_rate, l.drop_rate, l.drop_reference_price,
+                       l.price_dropped_at, l.deal_rate, l.sale_ends_at, l.address,
                        p.title AS place_title, ST_Y(l.location) AS lat, ST_X(l.location) AS lng,
                 """);
         sql.append(req.hasPosition() ? DISTANCE : "NULL::float8").append(" AS distance_m\n");
@@ -67,17 +68,17 @@ public class DealFeedService {
             params.addValue("category", req.category());
         }
         if (req.minDiscount() != null) {
-            sql.append("   AND l.discount_rate >= :minDiscount\n");
+            sql.append("   AND l.deal_rate >= :minDiscount\n");
             params.addValue("minDiscount", req.minDiscount());
         }
 
         switch (sort) {
             case DISCOUNT -> {
                 if (cursor != null) {
-                    sql.append("   AND (l.discount_rate, l.id) < (:cKey, :cId)\n");
+                    sql.append("   AND (l.deal_rate, l.id) < (:cKey, :cId)\n");
                     params.addValue("cKey", cursor.discountKey());
                 }
-                sql.append(" ORDER BY l.discount_rate DESC, l.id DESC\n");
+                sql.append(" ORDER BY l.deal_rate DESC, l.id DESC\n");
             }
             case ENDING_SOON -> {
                 sql.append("   AND l.sale_ends_at IS NOT NULL\n");
@@ -116,10 +117,14 @@ public class DealFeedService {
 
     private static FeedCursor cursorOf(FeedSort sort, Row last) {
         return switch (sort) {
-            case DISCOUNT -> FeedCursor.ofDiscount(last.item().discountRate(), last.item().id());
+            case DISCOUNT -> FeedCursor.ofDiscount(last.item().dealRate(), last.item().id());
             case ENDING_SOON -> FeedCursor.ofEnding(last.item().saleEndsAt(), last.item().id());
             case DISTANCE -> FeedCursor.ofDistance(last.distanceExact(), last.item().id());
         };
+    }
+
+    private static Instant toInstant(OffsetDateTime t) {
+        return t == null ? null : t.toInstant();
     }
 
     /** 커서에는 반올림 전 거리가 필요해서 응답 DTO와 따로 들고 있는다. */
@@ -138,6 +143,10 @@ public class DealFeedService {
                     rs.getObject("price", Integer.class),
                     rs.getObject("original_price", Integer.class),
                     rs.getInt("discount_rate"),
+                    rs.getInt("drop_rate"),
+                    rs.getObject("drop_reference_price", Integer.class),
+                    toInstant(rs.getObject("price_dropped_at", OffsetDateTime.class)),
+                    rs.getInt("deal_rate"),
                     ends == null ? null : ends.toInstant(),
                     rs.getString("address"),
                     distance == null ? null : (int) Math.round(distance),

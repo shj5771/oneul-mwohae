@@ -32,23 +32,27 @@ public class ListingWriter {
     private final PriceSnapshotRepository snapshotRepository;
     private final CollectionRunRepository runRepository;
     private final CollectionProperties properties;
+    private final PriceDropProperties priceDrop;
     private final Clock clock;
 
     public ListingWriter(ListingRepository listingRepository,
                          PriceSnapshotRepository snapshotRepository,
                          CollectionRunRepository runRepository,
                          CollectionProperties properties,
+                         PriceDropProperties priceDrop,
                          Clock clock) {
         this.listingRepository = listingRepository;
         this.snapshotRepository = snapshotRepository;
         this.runRepository = runRepository;
         this.properties = properties;
+        this.priceDrop = priceDrop;
         this.clock = clock;
     }
 
     @Transactional
     public CollectionRun write(SourceType source, Instant startedAt, List<CollectedListing> items) {
         Instant now = clock.instant();
+        listingRepository.clearPriceDropsBefore(source, now.minus(priceDrop.showFor()));
 
         // 유효하지 않은 항목과 같은 external_id 중복은 건너뛴다 (중복이면 마지막 것 사용).
         Map<String, CollectedListing> valid = new LinkedHashMap<>();
@@ -74,10 +78,15 @@ public class ListingWriter {
                 continue;
             }
             boolean priceChanged = listing.priceDiffers(item);
+            Integer oldPrice = listing.getPrice();
             if (listing.refresh(item, now)) {
                 updated++;
             }
             if (priceChanged) {
+                // 기준가 = 직전 30일 스냅샷 최저가와 바로 전 가격 중 낮은 값
+                // (30일 넘게 가격이 그대로였으면 기간 안에 스냅샷이 없으므로 바로 전 가격을 같이 본다)
+                Integer lowest = min(snapshotRepository.lowestPriceSince(listing, now.minus(priceDrop.lookback())), oldPrice);
+                listing.recordPriceChange(lowest, now);
                 snapshotRepository.save(PriceSnapshot.of(listing, now));
             }
         }
@@ -97,6 +106,12 @@ public class ListingWriter {
 
         return runRepository.save(CollectionRun.finished(source, status, startedAt, clock.instant(),
                 items.size(), skipped, created, updated, expired, baselineCount, suspicion));
+    }
+
+    private static Integer min(Integer a, Integer b) {
+        if (a == null) return b;
+        if (b == null) return a;
+        return Math.min(a, b);
     }
 
     /** 파서가 조용히 깨졌을 가능성이 있으면 이유를, 아니면 null. */

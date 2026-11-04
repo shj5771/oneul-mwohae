@@ -87,7 +87,7 @@
     </select>
     <select id="sort">
       <option value="DISTANCE">가까운 순</option>
-      <option value="DISCOUNT">할인율 순</option>
+      <option value="DISCOUNT">할인·인하율 순</option>
       <option value="ENDING_SOON">마감 임박 순</option>
     </select>
     <select id="category">
@@ -189,7 +189,8 @@ function card(it) {
         <span class="badge src-${esc(it.source)}">${esc(it.source)}</span>
         <span>${esc(it.category ?? '-')}</span>
         <span class="price">${won(it.price)}</span>
-        ${it.discountRate > 0 ? `<span class="disc">${it.discountRate}%</span>` : ''}
+        ${it.discountRate > 0 ? `<span class="disc">정가 ${won(it.originalPrice)} 대비 ${it.discountRate}%</span>` : ''}
+        ${it.dropRate > 0 ? `<span class="disc">📉 30일 최저 ${won(it.dropReferencePrice)} → ${it.dropRate}%↓</span>` : ''}
         ${it.saleEndsAt ? `<span>${dday(it.saleEndsAt)} (${it.saleEndsAt.slice(0, 10)})</span>` : ''}
         ${it.distanceMeters != null ? `<span>${(it.distanceMeters / 1000).toFixed(1)}km</span>` : ''}
       </div>
