@@ -1,19 +1,23 @@
 package com.oneulmwohae.collect;
 
 import org.slf4j.MDC;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.EnableScheduling;
-import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.annotation.SchedulingConfigurer;
+import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 import org.springframework.stereotype.Component;
 
-/** 등록된 모든 소스를 순서대로 수집한다. 한 소스가 실패해도 다음 소스는 그대로 돈다. */
+/**
+ * 소스마다 자기 주기로 수집한다. 스케줄러 스레드가 하나라 수집은 한 번에 하나씩 돈다.
+ * 한 소스가 실패해도 다른 소스에는 영향이 없다 (CollectionService 가 예외를 기록하고 끝낸다).
+ */
 @Component
 @EnableScheduling
 @ConditionalOnProperty(prefix = "oneulmwohae.collection", name = "enabled", havingValue = "true")
-public class CollectionScheduler {
+public class CollectionScheduler implements SchedulingConfigurer {
 
     private final ObjectProvider<DealSource> sources;
     private final CollectionService collectionService;
@@ -26,22 +30,25 @@ public class CollectionScheduler {
         this.properties = properties;
     }
 
+    @Override
+    public void configureTasks(ScheduledTaskRegistrar registrar) {
+        sources.orderedStream().forEach(source ->
+                registrar.addCronTask(() -> collect(source), properties.cronFor(source.type())));
+    }
+
     @EventListener(ApplicationReadyEvent.class)
     public void collectOnStartup() {
         if (properties.runOnStartup()) {
-            collectAll();
+            sources.orderedStream().forEach(this::collect);
         }
     }
 
-    @Scheduled(cron = "${oneulmwohae.collection.cron}")
-    public void collectAll() {
-        sources.orderedStream().forEach(source -> {
-            MDC.put("source", source.type().name());
-            try {
-                collectionService.collect(source);
-            } finally {
-                MDC.remove("source");
-            }
-        });
+    private void collect(DealSource source) {
+        MDC.put("source", source.type().name());
+        try {
+            collectionService.collect(source);
+        } finally {
+            MDC.remove("source");
+        }
     }
 }

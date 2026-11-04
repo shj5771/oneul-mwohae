@@ -1,0 +1,168 @@
+package com.oneulmwohae.source.myrealtrip;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+import com.oneulmwohae.collect.CollectedListing;
+
+class MyRealTripSourceTest {
+
+    private final List<Duration> slept = new ArrayList<>();
+    private final Sleeper fakeSleeper = slept::add;
+
+    @Test
+    void 위젯_응답에서_상품ID_이름_시작가_이미지_링크를_읽는다() {
+        TnaSearchPage page = TnaSearchPage.parse(fixture("search-page.json"));
+
+        assertThat(page.items()).hasSize(3);
+        TnaSearchPage.TnaItem first = page.items().getFirst();
+        assertThat(first.productId()).isEqualTo("3881177");
+        assertThat(first.title()).isEqualTo("[부산] 스카이캡슐 · 감천문화마을 · 오륙도 스카이워크 투어 (부산 출발)");
+        assertThat(first.price()).isEqualTo(63_500);
+        assertThat(first.url()).isEqualTo("https://experiences.myrealtrip.com/products/3881177");
+        assertThat(first.imageUrl()).startsWith("https://dry7pvlp22cox.cloudfront.net/");
+    }
+
+    @Test
+    void 결과가_없는_페이지는_다른_형식으로_와도_빈_목록() {
+        assertThat(TnaSearchPage.parse(fixture("search-empty.json")).items()).isEmpty();
+    }
+
+    @Test
+    void 모르는_형식이면_실패로_처리한다() {
+        assertThatThrownBy(() -> TnaSearchPage.parse("{\"somethingNew\": 1}"))
+                .isInstanceOf(McpException.class).hasMessageContaining("알 수 없는");
+    }
+
+    @Test
+    void 카테고리마다_빈_페이지가_나올_때까지_넘기고_중복은_먼저_나온_카테고리로() throws Exception {
+        List<Map<String, Object>> calls = new ArrayList<>();
+        McpClient client = (tool, args) -> {
+            calls.add(args);
+            String category = (String) args.get("category");
+            int page = (int) args.get("page");
+            if (category.equals("ticket")) {
+                return page == 1 ? widget("1", "2") : page == 2 ? widget("3") : EMPTY;
+            }
+            return page == 1 ? widget("3", "4") : EMPTY; // 3 은 ticket 에도 있음
+        };
+        MyRealTripSource source = new MyRealTripSource(client, props(Map.of("ticket", "TICKET", "activity", "ACTIVITY")), fakeSleeper);
+
+        List<CollectedListing> items = source.fetch();
+
+        assertThat(items).extracting(CollectedListing::externalId).containsExactly("1", "2", "3", "4");
+        assertThat(items).filteredOn(i -> i.externalId().equals("3")).extracting(CollectedListing::category).containsExactly("TICKET");
+        assertThat(calls).hasSize(5); // ticket 1,2,3(빈) + activity 1,2(빈)
+        assertThat(calls.getFirst()).containsEntry("query", "부산").containsEntry("perPage", 10);
+        // 첫 호출 전에는 기다리지 않고, 그 뒤 호출마다 간격을 둔다
+        assertThat(slept).hasSize(4).allMatch(d -> d.equals(Duration.ofSeconds(13)));
+    }
+
+    @Test
+    void 호출_제한에_걸리면_retryAfter_만큼_기다렸다가_다시_시도한다() throws Exception {
+        int[] count = {0};
+        McpClient client = (tool, args) -> {
+            count[0]++;
+            if (count[0] == 1) throw new RateLimitedException(Duration.ofSeconds(60));
+            return (int) args.get("page") == 1 ? widget("1") : EMPTY;
+        };
+        List<CollectedListing> items = new MyRealTripSource(client, props(Map.of("ticket", "TICKET")), fakeSleeper).fetch();
+
+        assertThat(items).hasSize(1);
+        assertThat(slept).contains(Duration.ofSeconds(61));
+    }
+
+    @Test
+    void 호출_제한이_계속되면_포기하고_실패한다() {
+        McpClient client = (tool, args) -> { throw new RateLimitedException(Duration.ofSeconds(60)); };
+
+        assertThatThrownBy(() -> new MyRealTripSource(client, props(Map.of("ticket", "TICKET")), fakeSleeper).fetch())
+                .isInstanceOf(RateLimitedException.class);
+    }
+
+    @Test
+    void 링크를_못_읽은_항목은_버리지_않고_넘겨서_저장_단계에서_건너뛴_수로_잡히게() throws Exception {
+        String broken = "{\"widget\":{\"type\":\"ListView\",\"children\":[{\"type\":\"ListViewItem\",\"children\":"
+                + "[{\"type\":\"Text\",\"value\":\"링크 없는 상품\"}]}]}}";
+        McpClient client = (tool, args) -> (int) args.get("page") == 1 ? broken : EMPTY;
+
+        List<CollectedListing> items = new MyRealTripSource(client, props(Map.of("ticket", "TICKET")), fakeSleeper).fetch();
+
+        assertThat(items).hasSize(1);
+        assertThat(items.getFirst().isValid()).isFalse();
+    }
+
+    @Test
+    void MCP_응답에서_도구_결과_텍스트를_꺼낸다() {
+        String json = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"hello\"}]}}";
+        String sse = "event: message\ndata: " + json + "\n\n";
+
+        assertThat(HttpMcpClient.extractText("t", json)).isEqualTo("hello");
+        assertThat(HttpMcpClient.extractText("t", sse)).isEqualTo("hello");
+    }
+
+    @Test
+    void MCP_오류_응답을_구분한다() {
+        assertThatThrownBy(() -> HttpMcpClient.extractText("t",
+                "{\"error\":\"Rate limit exceeded\",\"code\":\"RATE_LIMITED\",\"retryAfter\":60}"))
+                .isInstanceOf(RateLimitedException.class)
+                .satisfies(e -> assertThat(((RateLimitedException) e).retryAfter()).isEqualTo(Duration.ofSeconds(60)));
+
+        assertThatThrownBy(() -> HttpMcpClient.extractText("t",
+                "{\"result\":{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":\"No CALENDAR\"}]}}"))
+                .isInstanceOf(McpException.class).isNotInstanceOf(RateLimitedException.class)
+                .hasMessageContaining("No CALENDAR");
+
+        assertThatThrownBy(() -> HttpMcpClient.extractText("t",
+                "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid params\"}}"))
+                .hasMessageContaining("Invalid params");
+    }
+
+    // --- helpers ---
+
+    private static final String EMPTY = "{\"success\":true,\"pagination\":{\"totalCount\":0},\"products\":[]}";
+
+    private static String widget(String... ids) {
+        StringBuilder children = new StringBuilder();
+        for (String id : ids) {
+            if (!children.isEmpty()) children.append(',');
+            children.append("""
+                    {"type":"ListViewItem","children":[
+                      {"type":"Image","src":"https://img/%1$s.jpg"},
+                      {"type":"Text","value":"상품 %1$s","weight":"bold"},
+                      {"type":"Text","value":"⭐ 4.5 (10)"},
+                      {"type":"Text","value":"12,000원~"},
+                      {"type":"Button","label":"예약하기","onClickAction":{"url":"https://experiences.myrealtrip.com/products/%1$s"}}
+                    ]}""".formatted(id));
+        }
+        return "{\"widget\":{\"type\":\"ListView\",\"children\":[" + children + "]}}";
+    }
+
+    private static MyRealTripProperties props(Map<String, String> categories) {
+        // 순서를 고정하기 위해 LinkedHashMap 으로 (ticket 먼저)
+        Map<String, String> ordered = new LinkedHashMap<>();
+        if (categories.containsKey("ticket")) ordered.put("ticket", categories.get("ticket"));
+        categories.forEach(ordered::putIfAbsent);
+        return new MyRealTripProperties("k", "http://unused", "부산", ordered,
+                Duration.ofSeconds(13), Duration.ofSeconds(5), 20, 3);
+    }
+
+    private static String fixture(String name) {
+        try (var in = MyRealTripSourceTest.class.getResourceAsStream("/myrealtrip/" + name)) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+}

@@ -1,0 +1,370 @@
+{
+ "widget": {
+  "type": "ListView",
+  "children": [
+   {
+    "type": "ListViewItem",
+    "children": [
+     {
+      "type": "Box",
+      "direction": "row",
+      "children": [
+       {
+        "type": "Box",
+        "children": [
+         {
+          "type": "Image",
+          "src": "https://dry7pvlp22cox.cloudfront.net/mrt-images-prod/2024/11/25/af9b/531QtRa2Jo.jpg",
+          "alt": "이미지",
+          "width": 120,
+          "radius": "lg",
+          "fit": "cover"
+         }
+        ],
+        "padding": 1,
+        "radius": "xl",
+        "height": "100%",
+        "align": "stretch"
+       },
+       {
+        "type": "Box",
+        "direction": "row",
+        "children": [
+         {
+          "type": "Col",
+          "children": [
+           {
+            "type": "Row",
+            "children": [
+             {
+              "type": "Text",
+              "value": "[부산] 스카이캡슐 · 감천문화마을 · 오륙도 스카이워크 투어 (부산 출발)",
+              "weight": "bold"
+             },
+             {
+              "type": "Badge",
+              "label": "무료취소",
+              "color": "info",
+              "variant": "soft",
+              "size": "sm"
+             }
+            ],
+            "gap": 1,
+            "align": "center"
+           },
+           {
+            "type": "Text",
+            "value": "⭐ 5 (14)",
+            "weight": "medium",
+            "size": "sm"
+           },
+           {
+            "type": "Box",
+            "direction": "row",
+            "children": [
+             {
+              "type": "Text",
+              "value": "63,500원~",
+              "weight": "bold"
+             },
+             {
+              "type": "Button",
+              "label": "예약하기",
+              "onClickAction": {
+               "type": "open_url",
+               "payload": {
+                "target": {
+                 "url": "https://experiences.myrealtrip.com/products/3881177"
+                }
+               },
+               "handler": "client",
+               "loadingBehavior": "none",
+               "url": "https://experiences.myrealtrip.com/products/3881177"
+              },
+              "style": "primary",
+              "size": "xs"
+             }
+            ],
+            "justify": "between",
+            "align": "center"
+           }
+          ],
+          "gap": 2,
+          "flex": 1
+         }
+        ],
+        "padding": {
+         "x": 3,
+         "y": 2
+        },
+        "flex": 1
+       }
+      ],
+      "gap": 0,
+      "background": {
+       "dark": "#2A2A2A",
+       "light": "#FFFFFF"
+      },
+      "radius": "xl",
+      "width": "100%",
+      "align": "stretch"
+     }
+    ],
+    "onClickAction": {
+     "type": "open_url",
+     "payload": {
+      "target": {
+       "url": "https://experiences.myrealtrip.com/products/3881177"
+      }
+     },
+     "handler": "client",
+     "loadingBehavior": "none",
+     "url": "https://experiences.myrealtrip.com/products/3881177"
+    }
+   },
+   {
+    "type": "ListViewItem",
+    "children": [
+     {
+      "type": "Box",
+      "direction": "row",
+      "children": [
+       {
+        "type": "Box",
+        "children": [
+         {
+          "type": "Image",
+          "src": "https://dry7pvlp22cox.cloudfront.net/mrt-images-prod/2026/10/12/dLSv/yvXhjS3PKG.jpg",
+          "alt": "이미지",
+          "width": 120,
+          "radius": "lg",
+          "fit": "cover"
+         }
+        ],
+        "padding": 1,
+        "radius": "xl",
+        "height": "100%",
+        "align": "stretch"
+       },
+       {
+        "type": "Box",
+        "direction": "row",
+        "children": [
+         {
+          "type": "Col",
+          "children": [
+           {
+            "type": "Row",
+            "children": [
+             {
+              "type": "Text",
+              "value": "[부산투어패스] 부산투어패스 부산여행 프리패스권",
+              "weight": "bold"
+             },
+             {
+              "type": "Badge",
+              "label": "즉시 확정",
+              "color": "info",
+              "variant": "soft",
+              "size": "sm"
+             }
+            ],
+            "gap": 1,
+            "align": "center"
+           },
+           {
+            "type": "Text",
+            "value": "⭐ 4.7 (157)",
+            "weight": "medium",
+            "size": "sm"
+           },
+           {
+            "type": "Box",
+            "direction": "row",
+            "children": [
+             {
+              "type": "Text",
+              "value": "29,900원~",
+              "weight": "bold"
+             },
+             {
+              "type": "Button",
+              "label": "예약하기",
+              "onClickAction": {
+               "type": "open_url",
+               "payload": {
+                "target": {
+                 "url": "https://experiences.myrealtrip.com/products/6117789"
+                }
+               },
+               "handler": "client",
+               "loadingBehavior": "none",
+               "url": "https://experiences.myrealtrip.com/products/6117789"
+              },
+              "style": "primary",
+              "size": "xs"
+             }
+            ],
+            "justify": "between",
+            "align": "center"
+           }
+          ],
+          "gap": 2,
+          "flex": 1
+         }
+        ],
+        "padding": {
+         "x": 3,
+         "y": 2
+        },
+        "flex": 1
+       }
+      ],
+      "gap": 0,
+      "background": {
+       "dark": "#2A2A2A",
+       "light": "#FFFFFF"
+      },
+      "radius": "xl",
+      "width": "100%",
+      "align": "stretch"
+     }
+    ],
+    "onClickAction": {
+     "type": "open_url",
+     "payload": {
+      "target": {
+       "url": "https://experiences.myrealtrip.com/products/6117789"
+      }
+     },
+     "handler": "client",
+     "loadingBehavior": "none",
+     "url": "https://experiences.myrealtrip.com/products/6117789"
+    }
+   },
+   {
+    "type": "ListViewItem",
+    "children": [
+     {
+      "type": "Box",
+      "direction": "row",
+      "children": [
+       {
+        "type": "Box",
+        "children": [
+         {
+          "type": "Image",
+          "src": "https://dry7pvlp22cox.cloudfront.net/mrt-images-prod/2024/11/27/XZGQ/59wDFrvqmV.jpg",
+          "alt": "이미지",
+          "width": 120,
+          "radius": "lg",
+          "fit": "cover"
+         }
+        ],
+        "padding": 1,
+        "radius": "xl",
+        "height": "100%",
+        "align": "stretch"
+       },
+       {
+        "type": "Box",
+        "direction": "row",
+        "children": [
+         {
+          "type": "Col",
+          "children": [
+           {
+            "type": "Row",
+            "children": [
+             {
+              "type": "Text",
+              "value": "부산 원데이 투어ㅣ해운대블루라인파크 열차&캡슐+해동용궁사+감천문화마을+흰여울 [부산출발]",
+              "weight": "bold"
+             },
+             {
+              "type": "Badge",
+              "label": "무료취소",
+              "color": "info",
+              "variant": "soft",
+              "size": "sm"
+             }
+            ],
+            "gap": 1,
+            "align": "center"
+           },
+           {
+            "type": "Text",
+            "value": "⭐ 5 (13)",
+            "weight": "medium",
+            "size": "sm"
+           },
+           {
+            "type": "Box",
+            "direction": "row",
+            "children": [
+             {
+              "type": "Text",
+              "value": "77,000원~",
+              "weight": "bold"
+             },
+             {
+              "type": "Button",
+              "label": "예약하기",
+              "onClickAction": {
+               "type": "open_url",
+               "payload": {
+                "target": {
+                 "url": "https://experiences.myrealtrip.com/products/3885009"
+                }
+               },
+               "handler": "client",
+               "loadingBehavior": "none",
+               "url": "https://experiences.myrealtrip.com/products/3885009"
+              },
+              "style": "primary",
+              "size": "xs"
+             }
+            ],
+            "justify": "between",
+            "align": "center"
+           }
+          ],
+          "gap": 2,
+          "flex": 1
+         }
+        ],
+        "padding": {
+         "x": 3,
+         "y": 2
+        },
+        "flex": 1
+       }
+      ],
+      "gap": 0,
+      "background": {
+       "dark": "#2A2A2A",
+       "light": "#FFFFFF"
+      },
+      "radius": "xl",
+      "width": "100%",
+      "align": "stretch"
+     }
+    ],
+    "onClickAction": {
+     "type": "open_url",
+     "payload": {
+      "target": {
+       "url": "https://experiences.myrealtrip.com/products/3885009"
+      }
+     },
+     "handler": "client",
+     "loadingBehavior": "none",
+     "url": "https://experiences.myrealtrip.com/products/3885009"
+    }
+   }
+  ],
+  "limit": 10
+ },
+ "name": "myrealtrip",
+ "copy_text": "**부산 투어/액티비티 검색 결과**\n1. **[부산] 스카이캡슐 · 감천문화마을 · 오륙도 스카이워크 투어 (부산 출발)** ⭐5\n   63,500원~\n2. **[부산투어패스] 부산투어패스 부산여행 프리패스권** ⭐4.7\n   29,900원~\n3. **부산 원데이 투어ㅣ해운대블루라인파크 열차&캡슐+해동용궁사+감천문화마을+흰여울 [부산출발]** ⭐5\n   77,000원~\n4. **[부산] 벡스코 상상체험 키즈월드** ⭐4.7\n   15,500원~\n5. **30분 속전속결! 푸른바다! 자연스러운 스냅 촬영 [부산] ** ⭐5\n   40,000원~\n📋 총 283개 중 20개 표시"
+}

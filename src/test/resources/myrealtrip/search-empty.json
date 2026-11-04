@@ -1,0 +1,15 @@
+{
+  "success": true,
+  "searchParams": {
+    "query": "부산",
+    "page": 15,
+    "perPage": 10
+  },
+  "pagination": {
+    "currentPage": 15,
+    "hasNextPage": false,
+    "totalCount": 0,
+    "itemsInThisPage": 0
+  },
+  "products": []
+}
