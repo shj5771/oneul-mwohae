@@ -11,6 +11,19 @@ docker compose up -d          # PostgreSQL 17 + PostGIS (db/Dockerfile로 직접
 ./gradlew test                # Testcontainers. compose 이미지(oneulmwohae-postgis:17)가 먼저 빌드돼 있어야 함
 ```
 
+## 확인 화면 (로컬)
+
+```bash
+./gradlew bootRun --args='--oneulmwohae.admin.enabled=true'
+# http://localhost:8080
+```
+
+- **피드**: 위치(해운대·광안리·서면·남포동·기장)·반경·정렬·카테고리를 바꿔 가며 목록과 지도를 함께 본다. 위치나 가격이 없는 상품은 ⚠ 표시
+- **매칭 검토**: 상품마다 1·2등 장소 후보와 점수, 매칭됐는지, 보류됐다면 이유(점수 낮음 / 2등과 차이 작음)
+- **수집 상태**: 소스별 수집 기록 (성공·수상함·실패, 건수, 걸린 시간)
+
+`/api/admin/*`는 인증이 없어서 기본으로 꺼져 있다.
+
 ## 구조
 
 ```

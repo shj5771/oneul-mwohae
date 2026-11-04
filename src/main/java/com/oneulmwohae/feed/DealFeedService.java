@@ -45,10 +45,12 @@ public class DealFeedService {
         StringBuilder sql = new StringBuilder("""
                 SELECT l.id, l.source, l.title, l.url, l.image_url, l.category,
                        l.price, l.original_price, l.discount_rate, l.sale_ends_at, l.address,
+                       p.title AS place_title, ST_Y(l.location) AS lat, ST_X(l.location) AS lng,
                 """);
         sql.append(req.hasPosition() ? DISTANCE : "NULL::float8").append(" AS distance_m\n");
         sql.append("""
                   FROM listing l
+                  LEFT JOIN place p ON p.id = l.place_id
                  WHERE l.status = 'ACTIVE'
                    AND (l.sale_ends_at IS NULL OR l.sale_ends_at > :now)
                 """);
@@ -138,7 +140,10 @@ public class DealFeedService {
                     rs.getInt("discount_rate"),
                     ends == null ? null : ends.toInstant(),
                     rs.getString("address"),
-                    distance == null ? null : (int) Math.round(distance));
+                    distance == null ? null : (int) Math.round(distance),
+                    rs.getString("place_title"),
+                    rs.getObject("lat", Double.class),
+                    rs.getObject("lng", Double.class));
             return new Row(item, distance);
         }
     }

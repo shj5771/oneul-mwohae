@@ -63,6 +63,10 @@ oneulmwohae:
     max-pages-per-search: 20
     max-rate-limit-retries: 3
 
+  # 로컬 확인 화면용 API (/api/admin/*). 인증이 없으니 운영에서는 켜지 말 것
+  admin:
+    enabled: false
+
   matching:
     enabled: true
     cron: "0 15 * * * *"
