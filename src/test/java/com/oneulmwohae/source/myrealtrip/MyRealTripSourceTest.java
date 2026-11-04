@@ -18,6 +18,8 @@ import com.oneulmwohae.collect.CollectedListing;
 
 class MyRealTripSourceTest {
 
+    private static final java.time.Clock CLOCK = java.time.Clock.fixed(java.time.Instant.parse("2026-11-04T00:00:00Z"), java.time.ZoneOffset.UTC);
+
     private final List<Duration> slept = new ArrayList<>();
     private final Sleeper fakeSleeper = slept::add;
 
@@ -57,7 +59,7 @@ class MyRealTripSourceTest {
             }
             return page == 1 ? widget("3", "4") : EMPTY; // 3 은 ticket 에도 있음
         };
-        MyRealTripSource source = new MyRealTripSource(client, props(Map.of("ticket", "TICKET", "activity", "ACTIVITY")), fakeSleeper);
+        MyRealTripSource source = new MyRealTripSource(client, props(Map.of("ticket", "TICKET", "activity", "ACTIVITY")), fakeSleeper, CLOCK);
 
         List<CollectedListing> items = source.fetch();
 
@@ -77,7 +79,7 @@ class MyRealTripSourceTest {
             if (count[0] == 1) throw new RateLimitedException(Duration.ofSeconds(60));
             return (int) args.get("page") == 1 ? widget("1") : EMPTY;
         };
-        List<CollectedListing> items = new MyRealTripSource(client, props(Map.of("ticket", "TICKET")), fakeSleeper).fetch();
+        List<CollectedListing> items = new MyRealTripSource(client, props(Map.of("ticket", "TICKET")), fakeSleeper, CLOCK).fetch();
 
         assertThat(items).hasSize(1);
         assertThat(slept).contains(Duration.ofSeconds(61));
@@ -87,7 +89,7 @@ class MyRealTripSourceTest {
     void 호출_제한이_계속되면_포기하고_실패한다() {
         McpClient client = (tool, args) -> { throw new RateLimitedException(Duration.ofSeconds(60)); };
 
-        assertThatThrownBy(() -> new MyRealTripSource(client, props(Map.of("ticket", "TICKET")), fakeSleeper).fetch())
+        assertThatThrownBy(() -> new MyRealTripSource(client, props(Map.of("ticket", "TICKET")), fakeSleeper, CLOCK).fetch())
                 .isInstanceOf(RateLimitedException.class);
     }
 
@@ -97,7 +99,7 @@ class MyRealTripSourceTest {
                 + "[{\"type\":\"Text\",\"value\":\"링크 없는 상품\"}]}]}}";
         McpClient client = (tool, args) -> (int) args.get("page") == 1 ? broken : EMPTY;
 
-        List<CollectedListing> items = new MyRealTripSource(client, props(Map.of("ticket", "TICKET")), fakeSleeper).fetch();
+        List<CollectedListing> items = new MyRealTripSource(client, props(Map.of("ticket", "TICKET")), fakeSleeper, CLOCK).fetch();
 
         assertThat(items).hasSize(1);
         assertThat(items.getFirst().isValid()).isFalse();

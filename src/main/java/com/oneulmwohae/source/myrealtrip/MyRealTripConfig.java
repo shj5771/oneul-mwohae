@@ -1,5 +1,7 @@
 package com.oneulmwohae.source.myrealtrip;
 
+import java.time.Clock;
+
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -10,7 +12,7 @@ import org.springframework.context.annotation.Configuration;
 public class MyRealTripConfig {
 
     @Bean
-    MyRealTripSource myRealTripSource(MyRealTripProperties properties) {
-        return new MyRealTripSource(new HttpMcpClient(properties), properties, Sleeper.REAL);
+    MyRealTripSource myRealTripSource(MyRealTripProperties properties, Clock clock) {
+        return new MyRealTripSource(new HttpMcpClient(properties), properties, Sleeper.REAL, clock);
     }
 }

@@ -1,6 +1,9 @@
 package com.oneulmwohae.source.myrealtrip;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,12 +27,14 @@ public class MyRealTripSource implements DealSource {
     private final McpClient client;
     private final MyRealTripProperties properties;
     private final Sleeper sleeper;
+    private final Clock clock;
     private boolean firstCall = true;
 
-    public MyRealTripSource(McpClient client, MyRealTripProperties properties, Sleeper sleeper) {
+    public MyRealTripSource(McpClient client, MyRealTripProperties properties, Sleeper sleeper, Clock clock) {
         this.client = client;
         this.properties = properties;
         this.sleeper = sleeper;
+        this.clock = clock;
     }
 
     @Override
@@ -40,6 +45,7 @@ public class MyRealTripSource implements DealSource {
     @Override
     public List<CollectedListing> fetch() throws InterruptedException {
         firstCall = true;
+        LocalDate today = LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul")));
         // 여러 카테고리에 같은 상품이 나올 수 있다. 먼저 나온 카테고리를 쓴다.
         Map<String, CollectedListing> byId = new LinkedHashMap<>();
         List<CollectedListing> unparsable = new ArrayList<>();
@@ -56,7 +62,7 @@ public class MyRealTripSource implements DealSource {
                     break;
                 }
                 for (TnaSearchPage.TnaItem item : result.items()) {
-                    CollectedListing listing = toListing(item, category.getValue());
+                    CollectedListing listing = toListing(item, category.getValue(), today);
                     if (item.productId() == null) {
                         unparsable.add(listing); // 저장 단계에서 skipped 로 집계되게 그대로 넘긴다
                     } else {
@@ -90,7 +96,7 @@ public class MyRealTripSource implements DealSource {
         }
     }
 
-    static CollectedListing toListing(TnaSearchPage.TnaItem item, String category) {
+    static CollectedListing toListing(TnaSearchPage.TnaItem item, String category, LocalDate today) {
         return new CollectedListing(
                 item.productId(),
                 item.title(),
@@ -102,6 +108,6 @@ public class MyRealTripSource implements DealSource {
                 null,
                 null,
                 null,
-                null);
+                TitleDeadline.parse(item.title(), today).orElse(null));
     }
 }
