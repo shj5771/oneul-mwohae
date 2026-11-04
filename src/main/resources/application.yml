@@ -1,10 +1,10 @@
 spring:
   application:
-    name: jumal-deal
+    name: oneul-mwohae
   datasource:
-    url: jdbc:postgresql://localhost:5432/jumaldeal
-    username: jumaldeal
-    password: jumaldeal
+    url: jdbc:postgresql://localhost:5432/oneulmwohae
+    username: oneulmwohae
+    password: oneulmwohae
   jpa:
     open-in-view: false
     hibernate:
@@ -14,7 +14,7 @@ spring:
         jdbc:
           time_zone: UTC
 
-jumaldeal:
+oneulmwohae:
   collection:
     # 스케줄 수집 on/off. 테스트에서는 끈다.
     enabled: true

@@ -1,13 +1,13 @@
-# 주말딜
+# 오늘 뭐해
 
-"이번 주말 뭐 하지?" 할 때 켜는 앱. 부산 근처 체험·레저·테마파크 할인을 여러 플랫폼에서 모아 할인율·마감 임박 순으로 보여준다.
+"오늘 뭐 하지?" 할 때 켜는 앱. 부산 근처 체험·레저·테마파크 할인을 여러 플랫폼에서 모아 할인율·마감 임박 순으로 보여준다.
 
 ## 실행
 
 ```bash
 docker compose up -d          # PostgreSQL 17 + PostGIS (db/Dockerfile로 직접 빌드)
 ./gradlew bootRun
-./gradlew test                # Testcontainers. compose 이미지(jumaldeal-postgis:17)가 먼저 빌드돼 있어야 함
+./gradlew test                # Testcontainers. compose 이미지(oneulmwohae-postgis:17)가 먼저 빌드돼 있어야 함
 ```
 
 ## 구조
@@ -33,7 +33,7 @@ ListingWriter (@Transactional)
 | DB는 PostgreSQL 하나 | 위치 검색(PostGIS), 제목 유사도(pg_trgm), 나중에 임베딩(pgvector)까지 DB 하나로 처리 |
 | 스키마는 Flyway로 관리 | GiST/GIN 인덱스와 확장 설치는 JPA ddl-auto로 만들 수 없음 |
 | fetch와 저장을 분리 | 외부 API가 느려도 DB 트랜잭션·커넥션을 잡고 있지 않게 |
-| 수집량 급감 시 만료 생략 | 파서가 조용히 깨져 200건 중 5건만 가져오면, 나머지 195건이 전부 만료되는 사고를 막음. 기준은 최근 성공 5회 평균의 50% (`jumaldeal.collection.*`) |
+| 수집량 급감 시 만료 생략 | 파서가 조용히 깨져 200건 중 5건만 가져오면, 나머지 195건이 전부 만료되는 사고를 막음. 기준은 최근 성공 5회 평균의 50% (`oneulmwohae.collection.*`) |
 | 가격 이력은 바뀔 때만 저장 | 3시간마다 수집해도 행이 쌓이지 않음. 가짜 할인(할인 직전 정가 인상) 탐지의 원천 데이터 |
 
 ## 피드 API

@@ -1,21 +1,21 @@
 services:
   db:
     build: ./db
-    image: jumaldeal-postgis:17
-    container_name: jumaldeal-db
+    image: oneulmwohae-postgis:17
+    container_name: oneulmwohae-db
     ports:
       - "127.0.0.1:5432:5432"
     environment:
-      POSTGRES_DB: jumaldeal
-      POSTGRES_USER: jumaldeal
-      POSTGRES_PASSWORD: jumaldeal
+      POSTGRES_DB: oneulmwohae
+      POSTGRES_USER: oneulmwohae
+      POSTGRES_PASSWORD: oneulmwohae
     volumes:
-      - jumaldeal-db:/var/lib/postgresql/data
+      - oneulmwohae-db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "jumaldeal"]
+      test: ["CMD", "pg_isready", "-U", "oneulmwohae"]
       interval: 3s
       timeout: 3s
       retries: 20
 
 volumes:
-  jumaldeal-db:
+  oneulmwohae-db:
