@@ -29,6 +29,9 @@ public record DealItem(
         /** 장소 매칭으로 위치를 얻은 경우 그 장소 이름 */
         String placeTitle,
         Double latitude,
-        Double longitude
+        Double longitude,
+        Long placeId,
+        /** 같은 장소에 묶인 상품 수(자신 포함). 장소 매칭이 안 됐으면 1 */
+        int offerCount
 ) {
 }

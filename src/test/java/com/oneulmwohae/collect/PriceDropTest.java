@@ -101,7 +101,7 @@ class PriceDropTest {
     }
 
     private DealItem first() {
-        return feed.find(new FeedRequest(null, null, null, FeedSort.DISCOUNT, null, null, null, 1)).items().getFirst();
+        return feed.find(new FeedRequest(null, null, null, FeedSort.DISCOUNT, null, null, null, 1, null)).items().getFirst();
     }
 
     private static CollectedListing item(String id, int price) {

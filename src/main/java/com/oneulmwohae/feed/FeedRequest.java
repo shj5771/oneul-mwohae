@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Min;
 /**
  * GET /api/deals 쿼리 파라미터.
  * 예) /api/deals?lat=35.1587&lng=129.1604&radiusKm=20&sort=DISTANCE&minDiscount=30
+ * 같은 장소에 매칭된 상품은 가장 싼 것 하나만 대표로 나온다(offerCount 로 개수 표시). placeId 를 주면 그 장소 상품 전부.
  */
 public record FeedRequest(
         @DecimalMin("-90") @DecimalMax("90") Double lat,
@@ -18,7 +19,9 @@ public record FeedRequest(
         String category,
         @Min(0) @Max(99) Integer minDiscount,
         String cursor,
-        @Min(1) @Max(50) Integer size
+        @Min(1) @Max(50) Integer size,
+        /** 지정하면 그 장소의 상품을 묶지 않고 전부 보여준다 */
+        Long placeId
 ) {
 
     public FeedSort sortOrDefault() {

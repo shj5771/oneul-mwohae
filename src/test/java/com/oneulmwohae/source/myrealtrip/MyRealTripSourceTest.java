@@ -83,7 +83,8 @@ class MyRealTripSourceTest {
             return switch (query + ":" + category) {
                 case "부산:ticket" -> widget("1", "2", "3");        // 상한(3)에 닿음 → 잘림
                 case "부산@price_asc:ticket" -> widget("3", "7");   // 정렬을 바꾸면 다른 상품이 보인다
-                case "부산 해운대:ticket" -> widget("2", "4");       // 2 는 이미 있음
+                case "부산 해운대:ticket" -> widget("2", "4", "8");  // 2 는 이미 있음. 상한에 닿음 → 정렬로 한 번 더
+                case "부산 해운대@price_asc:ticket" -> widget("9");
                 case "부산 기장:ticket" -> widget("5");
                 case "해운대:ticket", "기장:ticket" -> widget("999"); // 지역명만 검색하면 해외 상품이 섞인다
                 case "부산:class" -> widget("6");                   // 상한 미만 → 나누지 않음
@@ -95,9 +96,10 @@ class MyRealTripSourceTest {
 
         List<CollectedListing> items = source.fetch();
 
-        assertThat(items).extracting(CollectedListing::externalId).containsExactlyInAnyOrder("1", "2", "3", "4", "5", "6", "7");
+        assertThat(items).extracting(CollectedListing::externalId).containsExactlyInAnyOrder("1", "2", "3", "4", "5", "6", "7", "8", "9");
         assertThat(items).filteredOn(i -> i.externalId().equals("5")).extracting(CollectedListing::category).containsExactly("TICKET");
         assertThat(calls).anyMatch(c -> c.startsWith("부산 해운대:ticket")).anyMatch(c -> c.startsWith("부산@price_asc:ticket"))
+                .anyMatch(c -> c.startsWith("부산 해운대@price_asc:ticket")).noneMatch(c -> c.startsWith("부산 기장@"))
                 .noneMatch(c -> c.contains(":class") && !c.equals("부산:class:1") && !c.equals("부산:class:2"));
     }
 

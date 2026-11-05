@@ -68,15 +68,20 @@ public class MyRealTripSource implements DealSource {
             }
             for (String area : properties.areaQueries()) {
                 String query = properties.query() + " " + area;
-                if (search(query, null, mrtCategory, ourCategory, today, byId, unparsable) >= properties.resultCap()) {
-                    stillCapped++;
+                if (search(query, null, mrtCategory, ourCategory, today, byId, unparsable) < properties.resultCap()) {
+                    continue;
+                }
+                // 지역 검색도 잘렸다. 같은 지역을 정렬만 바꿔 한 번 더 나눈다.
+                stillCapped++;
+                for (String sort : properties.sorts()) {
+                    search(query, sort, mrtCategory, ourCategory, today, byId, unparsable);
                 }
             }
             log.info("마이리얼트립 {} 카테고리가 {}개에서 잘려 정렬·지역별로 다시 검색: {}개 추가",
                     mrtCategory, properties.resultCap(), byId.size() - before);
         }
         if (stillCapped > 0) {
-            log.warn("마이리얼트립 지역 검색 {}건도 {}개에서 잘림. 검색어를 더 잘게 나눠야 함", stillCapped, properties.resultCap());
+            log.info("마이리얼트립 지역 검색 {}건도 {}개에서 잘려 정렬별로 한 번 더 나눔", stillCapped, properties.resultCap());
         }
         log.info("마이리얼트립 수집 {}개 (지역별로 나눈 카테고리 {}개)", byId.size(), splitCategories);
         List<CollectedListing> all = new ArrayList<>(byId.values());

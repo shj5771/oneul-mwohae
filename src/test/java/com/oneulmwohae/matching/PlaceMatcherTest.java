@@ -48,7 +48,7 @@ class PlaceMatcherTest {
 
         assertThat(r.matched()).isEqualTo(1);
         List<DealItem> near = feed.find(new FeedRequest(35.1960, 129.2125, 1.0, FeedSort.DISTANCE,
-                null, null, null, null)).items();
+                null, null, null, null, null)).items();
         assertThat(near).extracting(DealItem::title).containsExactly("[부산] 롯데월드 어드벤처 부산 (~26/12/06)");
     }
 

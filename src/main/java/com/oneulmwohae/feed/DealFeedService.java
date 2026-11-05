@@ -46,15 +46,32 @@ public class DealFeedService {
                 SELECT l.id, l.source, l.title, l.url, l.image_url, l.category,
                        l.price, l.original_price, l.discount_rate, l.drop_rate, l.drop_reference_price,
                        l.price_dropped_at, l.deal_rate, l.sale_ends_at, l.address,
-                       p.title AS place_title, ST_Y(l.location) AS lat, ST_X(l.location) AS lng,
+                       p.title AS place_title, ST_Y(l.location) AS lat, ST_X(l.location) AS lng, l.place_id,
                 """);
+        String others = visible("o", req, params); // 대표 고르기와 개수 세기도 같은 조건으로
+        sql.append("""
+                       CASE WHEN l.place_id IS NULL THEN 1
+                            ELSE (SELECT count(*) FROM listing o WHERE o.place_id = l.place_id AND %s) END AS offer_count,
+                """.formatted(others));
         sql.append(req.hasPosition() ? DISTANCE : "NULL::float8").append(" AS distance_m\n");
         sql.append("""
                   FROM listing l
                   LEFT JOIN place p ON p.id = l.place_id
-                 WHERE l.status = 'ACTIVE'
-                   AND (l.sale_ends_at IS NULL OR l.sale_ends_at > :now)
-                """);
+                 WHERE %s
+                """.formatted(visible("l", req, params)));
+
+        if (req.placeId() != null) {
+            sql.append("   AND l.place_id = :placeId\n");
+            params.addValue("placeId", req.placeId());
+        } else {
+            // 같은 장소 상품은 가장 싼 것(가격 없으면 맨 뒤, 같으면 id 작은 것) 하나만 대표로 보여준다
+            sql.append("""
+                       AND (l.place_id IS NULL OR NOT EXISTS (
+                            SELECT 1 FROM listing o
+                             WHERE o.place_id = l.place_id AND o.id <> l.id AND %s
+                               AND (COALESCE(o.price, 2147483647), o.id) < (COALESCE(l.price, 2147483647), l.id)))
+                    """.formatted(others));
+        }
 
         if (req.hasPosition()) {
             params.addValue("lat", req.lat()).addValue("lng", req.lng());
@@ -62,14 +79,6 @@ public class DealFeedService {
         if (req.radiusKm() != null) {
             sql.append("   AND ST_DWithin(l.location::geography, ").append(POINT).append(", :radiusM)\n");
             params.addValue("radiusM", req.radiusKm() * 1000);
-        }
-        if (req.category() != null && !req.category().isBlank()) {
-            sql.append("   AND l.category = :category\n");
-            params.addValue("category", req.category());
-        }
-        if (req.minDiscount() != null) {
-            sql.append("   AND l.deal_rate >= :minDiscount\n");
-            params.addValue("minDiscount", req.minDiscount());
         }
 
         switch (sort) {
@@ -115,6 +124,26 @@ public class DealFeedService {
         return new FeedResponse(items, nextCursor);
     }
 
+    /**
+     * 피드에 보일 수 있는 상품 조건. 대표 상품을 고를 때도 같은 조건을 써야
+     * "카테고리=TICKET 인데 더 싼 CLASS 상품 때문에 대표가 사라지는" 일이 없다.
+     * 반경은 같은 장소면 위치가 같아서 따로 넣지 않는다.
+     */
+    private static String visible(String a, FeedRequest req, MapSqlParameterSource params) {
+        StringBuilder w = new StringBuilder();
+        w.append(a).append(".status = 'ACTIVE' AND (").append(a).append(".sale_ends_at IS NULL OR ")
+                .append(a).append(".sale_ends_at > :now)");
+        if (req.category() != null && !req.category().isBlank()) {
+            w.append(" AND ").append(a).append(".category = :category");
+            params.addValue("category", req.category());
+        }
+        if (req.minDiscount() != null) {
+            w.append(" AND ").append(a).append(".deal_rate >= :minDiscount");
+            params.addValue("minDiscount", req.minDiscount());
+        }
+        return w.toString();
+    }
+
     private static FeedCursor cursorOf(FeedSort sort, Row last) {
         return switch (sort) {
             case DISCOUNT -> FeedCursor.ofDiscount(last.item().dealRate(), last.item().id());
@@ -152,7 +181,9 @@ public class DealFeedService {
                     distance == null ? null : (int) Math.round(distance),
                     rs.getString("place_title"),
                     rs.getObject("lat", Double.class),
-                    rs.getObject("lng", Double.class));
+                    rs.getObject("lng", Double.class),
+                    rs.getObject("place_id", Long.class),
+                    rs.getInt("offer_count"));
             return new Row(item, distance);
         }
     }

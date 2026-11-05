@@ -36,7 +36,7 @@ class DealFeedTest {
 
     @BeforeEach
     void clean() {
-        jdbc.execute("TRUNCATE price_snapshot, listing, collection_run RESTART IDENTITY");
+        jdbc.execute("TRUNCATE price_snapshot, listing, collection_run, place RESTART IDENTITY");
     }
 
     @Test
@@ -188,7 +188,64 @@ class DealFeedTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void 같은_장소_상품은_가장_싼_것_하나만_대표로_나오고_개수를_알려준다() {
+        long kidsWorld = place("벡스코 상상체험 키즈월드");
+        long aquarium = place("부산 아쿠아리움");
+        long cheap = attach(insert("[부산] 키즈월드 (MRT)", 15_500, null), kidsWorld);
+        attach(insert("[부산] 키즈월드 종일권", 18_000, null), kidsWorld);
+        attach(insert("키즈월드 가격미정", null, null), kidsWorld);
+        attach(insert("아쿠아리움 입장권", 21_500, null), aquarium);
+        insert("장소 모르는 상품", 9_000, null);
+
+        FeedResponse res = feedService.find(request().build());
+
+        assertThat(res.items()).extracting(DealItem::title)
+                .containsExactlyInAnyOrder("[부산] 키즈월드 (MRT)", "아쿠아리움 입장권", "장소 모르는 상품");
+        DealItem rep = res.items().stream().filter(i -> i.id() == cheap).findFirst().orElseThrow();
+        assertThat(rep.offerCount()).isEqualTo(3);
+        assertThat(rep.placeId()).isEqualTo(kidsWorld);
+
+        // 장소를 지정하면 묶지 않고 전부
+        assertThat(feedService.find(request().placeId(kidsWorld).build()).items()).hasSize(3);
+    }
+
+    @Test
+    void 대표는_필터를_통과한_상품_중에서_고른다() {
+        long place = place("부산 아쿠아리움");
+        attach(insert("정가 할인 입장권", 30_000, 60_000), place);   // 50%
+        attach(insert("더 싼 할인없는 입장권", 20_000, null), place); // 0%
+
+        FeedResponse res = feedService.find(request().minDiscount(30).build());
+
+        // 더 싼 상품이 필터에서 빠졌으므로 남은 상품이 대표가 되어야 한다 (아예 사라지면 안 됨)
+        assertThat(res.items()).extracting(DealItem::title).containsExactly("정가 할인 입장권");
+        assertThat(res.items().getFirst().offerCount()).isEqualTo(1);
+    }
+
+    @Test
+    void 대표가_만료되면_다음으로_싼_상품이_대표가_된다() {
+        long place = place("부산 아쿠아리움");
+        long cheapest = attach(insert("싼 것", 10_000, null), place);
+        attach(insert("다음", 12_000, null), place);
+        jdbc.update("UPDATE listing SET status = 'EXPIRED' WHERE id = ?", cheapest);
+
+        assertThat(feedService.find(request().build()).items()).extracting(DealItem::title).containsExactly("다음");
+    }
+
     // --- helpers ---
+
+    private long place(String title) {
+        return jdbc.queryForObject("""
+                INSERT INTO place (content_id, content_type, title, location, synced_at)
+                VALUES (?, 12, ?, ST_SetSRID(ST_MakePoint(129.13, 35.17), 4326), now()) RETURNING id
+                """, Long.class, "c" + title.hashCode(), title);
+    }
+
+    private long attach(long listingId, long placeId) {
+        jdbc.update("UPDATE listing SET place_id = ? WHERE id = ?", placeId, listingId);
+        return listingId;
+    }
 
     private long insert(String title, Integer price, Integer originalPrice) {
         return insertRow(title, price, originalPrice, null, null);
@@ -219,6 +276,7 @@ class DealFeedTest {
         FeedSort sort;
         Integer minDiscount, size;
         String cursor, category;
+        Long placeId;
 
         Builder at(double lat, double lng) { this.lat = lat; this.lng = lng; return this; }
         Builder radiusKm(Double r) { this.radiusKm = r; return this; }
@@ -227,9 +285,10 @@ class DealFeedTest {
         Builder size(Integer s) { this.size = s; return this; }
         Builder cursor(String c) { this.cursor = c; return this; }
         Builder category(String c) { this.category = c; return this; }
+        Builder placeId(Long p) { this.placeId = p; return this; }
 
         FeedRequest build() {
-            return new FeedRequest(lat, lng, radiusKm, sort, category, minDiscount, cursor, size);
+            return new FeedRequest(lat, lng, radiusKm, sort, category, minDiscount, cursor, size, placeId);
         }
     }
 }

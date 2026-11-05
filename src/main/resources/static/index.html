@@ -57,6 +57,8 @@
   .num { font-variant-numeric: tabular-nums; }
   .note { padding: 0 16px; color: var(--muted); }
   .empty { padding: 32px; text-align: center; color: var(--muted); }
+button.offers { font: inherit; font-size: 12px; padding: 2px 8px; border-radius: 6px; cursor: pointer;
+  border: 1px solid currentColor; background: transparent; color: inherit; }
 </style>
 </head>
 <body>
@@ -159,6 +161,7 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
 let markers = L.layerGroup().addTo(map);
 let here = null;
 let cursor = null;
+let placeFilter = null; // { id, title } — 같은 장소 상품 전부 보기
 const byId = new Map();
 
 function params(withCursor) {
@@ -167,6 +170,7 @@ function params(withCursor) {
   if (pos) { const [lat, lng] = pos.split(','); p.set('lat', lat); p.set('lng', lng); if ($('radius').value) p.set('radiusKm', $('radius').value); }
   if ($('category').value) p.set('category', $('category').value);
   if ($('minDiscount').value) p.set('minDiscount', $('minDiscount').value);
+  if (placeFilter) p.set('placeId', placeFilter.id);
   if (withCursor && cursor) p.set('cursor', cursor);
   return p;
 }
@@ -196,17 +200,27 @@ function card(it) {
       </div>
       <div class="meta">
         ${it.placeTitle ? `<span>📍 매칭 장소: ${esc(it.placeTitle)}</span>` : (it.address ? `<span>📍 ${esc(it.address)}</span>` : '')}
+        ${it.offerCount > 1 && !placeFilter ? `<button class="offers" data-place="${it.placeId}" data-title="${esc(it.placeTitle ?? '')}">같은 장소 상품 ${it.offerCount}개 보기 (가장 싼 것 표시 중)</button>` : ''}
         ${flags.map(f => `<span class="flag">⚠ ${f}</span>`).join('')}
       </div>
     </div>
   </div>`;
 }
 
+document.addEventListener('click', e => {
+  const b = e.target.closest('button.offers');
+  if (!b) return;
+  placeFilter = b.dataset.clear ? null : { id: b.dataset.place, title: b.dataset.title };
+  loadFeed(false);
+});
+
 async function loadFeed(append) {
   if (!append) { cursor = null; $('list').innerHTML = ''; markers.clearLayers(); byId.clear(); }
   const r = await fetch('/api/deals?' + params(append));
   const body = await r.json();
   if (!r.ok) { $('list').innerHTML = `<div class="empty">${esc(body.message)}<br>${esc((body.details || []).join(', '))}</div>`; return; }
+  if (!append && placeFilter) $('list').insertAdjacentHTML('beforeend',
+    `<div class="empty">📍 ${esc(placeFilter.title)}의 상품 전부 <button class="offers" data-clear="1">← 묶어서 보기로 돌아가기</button></div>`);
   if (!append && body.items.length === 0) $('list').innerHTML = '<div class="empty">조건에 맞는 상품이 없어요</div>';
   $('list').insertAdjacentHTML('beforeend', body.items.map(card).join(''));
   for (const it of body.items) {
