@@ -72,6 +72,36 @@ class MyRealTripSourceTest {
     }
 
     @Test
+    void 결과가_상한에서_잘린_카테고리만_정렬과_지역으로_나눠_다시_검색한다() throws Exception {
+        List<String> calls = new ArrayList<>();
+        McpClient client = (tool, args) -> {
+            String query = args.containsKey("sort") ? args.get("query") + "@" + args.get("sort") : (String) args.get("query");
+            String category = (String) args.get("category");
+            int page = (int) args.get("page");
+            calls.add(query + ":" + category + ":" + page);
+            if (page > 1) return EMPTY;
+            return switch (query + ":" + category) {
+                case "부산:ticket" -> widget("1", "2", "3");        // 상한(3)에 닿음 → 잘림
+                case "부산@price_asc:ticket" -> widget("3", "7");   // 정렬을 바꾸면 다른 상품이 보인다
+                case "부산 해운대:ticket" -> widget("2", "4");       // 2 는 이미 있음
+                case "부산 기장:ticket" -> widget("5");
+                case "해운대:ticket", "기장:ticket" -> widget("999"); // 지역명만 검색하면 해외 상품이 섞인다
+                case "부산:class" -> widget("6");                   // 상한 미만 → 나누지 않음
+                default -> EMPTY;
+            };
+        };
+        MyRealTripSource source = new MyRealTripSource(client,
+                props(Map.of("ticket", "TICKET", "class", "CLASS"), 3, List.of("해운대", "기장")), fakeSleeper, CLOCK);
+
+        List<CollectedListing> items = source.fetch();
+
+        assertThat(items).extracting(CollectedListing::externalId).containsExactlyInAnyOrder("1", "2", "3", "4", "5", "6", "7");
+        assertThat(items).filteredOn(i -> i.externalId().equals("5")).extracting(CollectedListing::category).containsExactly("TICKET");
+        assertThat(calls).anyMatch(c -> c.startsWith("부산 해운대:ticket")).anyMatch(c -> c.startsWith("부산@price_asc:ticket"))
+                .noneMatch(c -> c.contains(":class") && !c.equals("부산:class:1") && !c.equals("부산:class:2"));
+    }
+
+    @Test
     void 호출_제한에_걸리면_retryAfter_만큼_기다렸다가_다시_시도한다() throws Exception {
         int[] count = {0};
         McpClient client = (tool, args) -> {
@@ -152,12 +182,16 @@ class MyRealTripSourceTest {
     }
 
     private static MyRealTripProperties props(Map<String, String> categories) {
+        return props(categories, 20, List.of());
+    }
+
+    private static MyRealTripProperties props(Map<String, String> categories, int resultCap, List<String> areas) {
         // 순서를 고정하기 위해 LinkedHashMap 으로 (ticket 먼저)
         Map<String, String> ordered = new LinkedHashMap<>();
         if (categories.containsKey("ticket")) ordered.put("ticket", categories.get("ticket"));
         categories.forEach(ordered::putIfAbsent);
         return new MyRealTripProperties("k", "http://unused", "부산", ordered,
-                Duration.ofSeconds(13), Duration.ofSeconds(5), 20, 3);
+                Duration.ofSeconds(13), Duration.ofSeconds(5), 20, 3, resultCap, List.of("price_asc"), areas);
     }
 
     private static String fixture(String name) {

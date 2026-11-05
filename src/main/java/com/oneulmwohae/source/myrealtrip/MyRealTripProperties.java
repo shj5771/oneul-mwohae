@@ -1,13 +1,14 @@
 package com.oneulmwohae.source.myrealtrip;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * 마이리얼트립 파트너 MCP 서버.
- * 확인된 제약 (2026-11): 검색 한 번에 최대 10개, 검색어 하나당 약 14페이지(137개)까지만 조회됨,
+ * 확인된 제약 (2026-11): 한 페이지에 최대 10개, 검색어+카테고리 조합 하나당 2페이지(20개)까지만 조회됨,
  * 짧은 시간에 5회쯤 호출하면 RATE_LIMITED(retryAfter 60초).
  */
 @ConfigurationProperties(prefix = "oneulmwohae.myrealtrip")
@@ -25,6 +26,22 @@ public record MyRealTripProperties(
         Duration requestInterval,
         Duration timeout,
         int maxPagesPerSearch,
-        int maxRateLimitRetries
+        int maxRateLimitRetries,
+        /**
+         * 검색 결과가 이 개수에 닿으면 잘린 것으로 보고, 같은 카테고리를 지역 검색어로 나눠 다시 검색한다.
+         * 마이리얼트립은 20개에서 자른다.
+         */
+        int resultCap,
+        /** 잘린 카테고리를 다시 검색할 정렬 순서. 정렬마다 앞쪽 20개가 달라서 합치면 더 많이 모인다 */
+        List<String> sorts,
+        /**
+         * 잘린 카테고리를 나눠 검색할 지역. 검색할 때 기본 검색어를 앞에 붙인다(예: "부산 해운대").
+         * 지역명만 단독으로 검색하면 비슷한 해외 상품까지 섞여 나온다 (2026-11-05 확인: 287개 중 부산 상품 18개).
+         */
+        List<String> areaQueries
 ) {
+    public MyRealTripProperties {
+        sorts = sorts == null ? List.of() : List.copyOf(sorts);
+        areaQueries = areaQueries == null ? List.of() : List.copyOf(areaQueries);
+    }
 }

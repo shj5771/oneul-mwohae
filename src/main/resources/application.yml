@@ -62,6 +62,9 @@ oneulmwohae:
     timeout: 30s
     max-pages-per-search: 20
     max-rate-limit-retries: 3
+    result-cap: 20
+    sorts: [price_asc, review_score_desc, selling_count_desc]
+    area-queries: [해운대, 광안리, 기장, 오시리아, 센텀, 서면, 남포, 영도, 태종대, 다대포, 동래, 감천, 청사포]
 
   price-drop:
     lookback: 30d
