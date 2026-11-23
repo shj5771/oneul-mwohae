@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,7 +15,7 @@ import com.oneulmwohae.matching.MatchingProperties;
 
 /**
  * 로컬 확인용 API. 인증이 없으므로 기본으로 꺼져 있고 oneulmwohae.admin.enabled=true 일 때만 뜬다.
- * 화면은 static/index.html.
+ * 화면은 /admin (resources/admin/index.html). static 밑에 두면 꺼져 있어도 공개되므로 여기서 직접 내려준다.
  */
 @RestController
 @ConditionalOnProperty(prefix = "oneulmwohae.admin", name = "enabled", havingValue = "true")
@@ -25,6 +27,11 @@ public class AdminController {
     public AdminController(NamedParameterJdbcTemplate jdbc, MatchingProperties matching) {
         this.jdbc = jdbc;
         this.matching = matching;
+    }
+
+    @GetMapping(value = "/admin", produces = "text/html;charset=UTF-8")
+    public Resource page() {
+        return new ClassPathResource("admin/index.html");
     }
 
     public record MatchRow(long listingId, String title, String category, String url, boolean inScope,

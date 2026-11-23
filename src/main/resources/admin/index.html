@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오늘 뭐해 · 확인 화면</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg: #f7f5f2; --surface: #fff; --text: #1d1a16; --muted: #6f675d; --border: #e6e0d8;
+    --accent: #e8590c; --ok: #2b8a3e; --warn: #e67700; --bad: #c92a2a;
+    --mrt: #1c7ed6; --tour: #2b8a3e; --frip: #ae3ec9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151310; --surface: #1f1c18; --text: #f1ece5; --muted: #a39a8e; --border: #37312a;
+            --accent: #ff8a3d; --ok: #51cf66; --warn: #ffa94d; --bad: #ff6b6b; --mrt: #4dabf7; --tour: #51cf66; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-bottom: 1px solid var(--border);
+           background: var(--surface); position: sticky; top: 0; z-index: 1000; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; }
+  nav button { background: none; border: 0; padding: 6px 10px; border-radius: 8px; color: var(--muted);
+               font: inherit; cursor: pointer; }
+  nav button.on { background: var(--bg); color: var(--text); font-weight: 600; }
+  #summary { margin-left: auto; color: var(--muted); font-size: 13px; }
+  .tab { display: none; } .tab.on { display: block; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; }
+  select, input { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px;
+                  background: var(--surface); color: var(--text); }
+  #feed-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 0 16px 16px; }
+  #map { height: calc(100vh - 140px); border-radius: 12px; border: 1px solid var(--border); position: sticky; top: 120px; }
+  @media (max-width: 860px) { #feed-wrap { grid-template-columns: 1fr; } #map { height: 320px; position: static; } }
+  .card { display: grid; grid-template-columns: 72px 1fr; gap: 12px; padding: 10px; margin-bottom: 8px;
+          background: var(--surface); border: 1px solid var(--border); border-radius: 12px; cursor: pointer; }
+  .card:hover, .card.hl { border-color: var(--accent); }
+  .thumb { width: 72px; height: 72px; border-radius: 8px; object-fit: cover; background: var(--bg); }
+  .title { font-weight: 600; text-decoration: none; color: inherit; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; font-size: 12px; color: var(--muted); }
+  .badge { padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; }
+  .src-MYREALTRIP { background: var(--mrt); } .src-TOURAPI { background: var(--tour); } .src-FRIP { background: var(--frip); }
+  .price { font-weight: 700; color: var(--text); }
+  .disc { color: var(--accent); font-weight: 700; }
+  .flag { color: var(--warn); }
+  #more { width: 100%; padding: 10px; border: 1px dashed var(--border); border-radius: 12px; background: none;
+          color: var(--muted); font: inherit; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; background: var(--surface); }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--surface); font-size: 12px; color: var(--muted); }
+  td a { color: var(--text); }
+  td a:hover { color: var(--accent); }
+  .table-wrap { padding: 0 16px 24px; overflow-x: auto; }
+  .ok { color: var(--ok); font-weight: 600; } .warn { color: var(--warn); font-weight: 600; }
+  .bad { color: var(--bad); font-weight: 600; } .dim { color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; }
+  .note { padding: 0 16px; color: var(--muted); }
+  .empty { padding: 32px; text-align: center; color: var(--muted); }
+button.offers { font: inherit; font-size: 12px; padding: 2px 8px; border-radius: 6px; cursor: pointer;
+  border: 1px solid currentColor; background: transparent; color: inherit; }
+</style>
+</head>
+<body>
+<header>
+  <h1>오늘 뭐해 · 확인 화면</h1>
+  <nav>
+    <button data-tab="feed" class="on">피드</button>
+    <button data-tab="match">매칭 검토</button>
+    <button data-tab="runs">수집 상태</button>
+  </nav>
+  <span id="summary"></span>
+</header>
+
+<section id="tab-feed" class="tab on">
+  <div class="controls">
+    <select id="pos">
+      <option value="">위치 없음</option>
+      <option value="35.1587,129.1604" selected>해운대</option>
+      <option value="35.1532,129.1187">광안리</option>
+      <option value="35.1577,129.0596">서면</option>
+      <option value="35.0979,129.0306">남포동</option>
+      <option value="35.2445,129.2222">기장</option>
+    </select>
+    <select id="radius">
+      <option value="">반경 전체</option>
+      <option value="3">3km</option><option value="5">5km</option>
+      <option value="10" selected>10km</option><option value="20">20km</option>
+    </select>
+    <select id="sort">
+      <option value="DISTANCE">가까운 순</option>
+      <option value="DISCOUNT">할인·인하율 순</option>
+      <option value="ENDING_SOON">마감 임박 순</option>
+    </select>
+    <select id="category">
+      <option value="">카테고리 전체</option>
+      <option>TICKET</option><option>ACTIVITY</option><option>TOUR</option><option>KIDS</option>
+      <option>SPA</option><option>CLASS</option><option>LEISURE</option><option>FESTIVAL</option>
+    </select>
+    <input id="minDiscount" type="number" min="0" max="99" placeholder="최소 할인%" style="width:110px">
+  </div>
+  <div id="feed-wrap">
+    <div><div id="list"></div><button id="more" hidden>더 보기</button></div>
+    <div id="map"></div>
+  </div>
+</section>
+
+<section id="tab-match" class="tab">
+  <div class="controls">
+    <select id="matchFilter">
+      <option value="all">전체</option>
+      <option value="matched">매칭됨</option>
+      <option value="held">대상인데 보류</option>
+      <option value="out">대상 아님 (투어 등)</option>
+    </select>
+    <span id="matchRule" class="dim" style="align-self:center"></span>
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>상품</th><th>카테고리</th><th>결과</th><th>1등 후보</th><th>2등 후보</th></tr></thead>
+    <tbody id="matchBody"></tbody>
+  </table></div>
+</section>
+
+<section id="tab-runs" class="tab">
+  <p class="note">소스별 수집 기록 (최근 50건). SUSPICIOUS = 수집량이 평소보다 급감해서 만료 처리를 건너뜀.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>시작</th><th>소스</th><th>상태</th><th>걸린 시간</th><th>가져옴</th><th>건너뜀</th>
+      <th>신규</th><th>변경</th><th>만료</th><th>기준선</th><th>메시지</th></tr></thead>
+    <tbody id="runsBody"></tbody>
+  </table></div>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const won = (n) => n == null ? '가격 없음' : n.toLocaleString('ko-KR') + '원';
+
+// ---------- tabs ----------
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab));
+  if (b.dataset.tab === 'feed') setTimeout(() => map.invalidateSize(), 0);
+  if (b.dataset.tab === 'match') loadMatches();
+  if (b.dataset.tab === 'runs') loadRuns();
+});
+
+// ---------- summary ----------
+async function loadSummary() {
+  try {
+    const r = await fetch('/api/admin/summary');
+    if (!r.ok) throw 0;
+    const s = await r.json();
+    $('summary').textContent = `판매 중 ${s.active} · 위치 있음 ${s.with_location} · 장소 매칭 ${s.matched} · 장소 목록 ${s.places}`;
+  } catch { $('summary').textContent = '확인용 API 꺼짐 (--oneulmwohae.admin.enabled=true)'; }
+}
+
+// ---------- feed ----------
+const map = L.map('map').setView([35.1587, 129.1604], 12);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  { maxZoom: 18, attribution: '&copy; OpenStreetMap' }).addTo(map);
+let markers = L.layerGroup().addTo(map);
+let here = null;
+let cursor = null;
+let placeFilter = null; // { id, title } — 같은 장소 상품 전부 보기
+const byId = new Map();
+
+function params(withCursor) {
+  const p = new URLSearchParams({ size: 20, sort: $('sort').value });
+  const pos = $('pos').value;
+  if (pos) { const [lat, lng] = pos.split(','); p.set('lat', lat); p.set('lng', lng); if ($('radius').value) p.set('radiusKm', $('radius').value); }
+  if ($('category').value) p.set('category', $('category').value);
+  if ($('minDiscount').value) p.set('minDiscount', $('minDiscount').value);
+  if (placeFilter) p.set('placeId', placeFilter.id);
+  if (withCursor && cursor) p.set('cursor', cursor);
+  return p;
+}
+
+function dday(iso) {
+  if (!iso) return '';
+  const days = Math.ceil((new Date(iso) - new Date()) / 86400000) - 1;
+  return days <= 0 ? '오늘 마감' : `D-${days}`;
+}
+
+function card(it) {
+  const flags = [];
+  if (it.latitude == null) flags.push('위치 없음');
+  if (it.price == null) flags.push('가격 없음');
+  return `<div class="card" data-id="${it.id}">
+    ${it.imageUrl ? `<img class="thumb" loading="lazy" src="${esc(it.imageUrl)}" alt="">` : '<div class="thumb"></div>'}
+    <div>
+      <a class="title" href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a>
+      <div class="meta">
+        <span class="badge src-${esc(it.source)}">${esc(it.source)}</span>
+        <span>${esc(it.category ?? '-')}</span>
+        <span class="price">${won(it.price)}</span>
+        ${it.discountRate > 0 ? `<span class="disc">정가 ${won(it.originalPrice)} 대비 ${it.discountRate}%</span>` : ''}
+        ${it.dropRate > 0 ? `<span class="disc">📉 30일 최저 ${won(it.dropReferencePrice)} → ${it.dropRate}%↓</span>` : ''}
+        ${it.saleEndsAt ? `<span>${dday(it.saleEndsAt)} (${it.saleEndsAt.slice(0, 10)})</span>` : ''}
+        ${it.distanceMeters != null ? `<span>${(it.distanceMeters / 1000).toFixed(1)}km</span>` : ''}
+      </div>
+      <div class="meta">
+        ${it.placeTitle ? `<span>📍 매칭 장소: ${esc(it.placeTitle)}</span>` : (it.address ? `<span>📍 ${esc(it.address)}</span>` : '')}
+        ${it.offerCount > 1 && !placeFilter ? `<button class="offers" data-place="${it.placeId}" data-title="${esc(it.placeTitle ?? '')}">같은 장소 상품 ${it.offerCount}개 보기 (가장 싼 것 표시 중)</button>` : ''}
+        ${flags.map(f => `<span class="flag">⚠ ${f}</span>`).join('')}
+      </div>
+    </div>
+  </div>`;
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button.offers');
+  if (!b) return;
+  placeFilter = b.dataset.clear ? null : { id: b.dataset.place, title: b.dataset.title };
+  loadFeed(false);
+});
+
+async function loadFeed(append) {
+  if (!append) { cursor = null; $('list').innerHTML = ''; markers.clearLayers(); byId.clear(); }
+  const r = await fetch('/api/deals?' + params(append));
+  const body = await r.json();
+  if (!r.ok) { $('list').innerHTML = `<div class="empty">${esc(body.message)}<br>${esc((body.details || []).join(', '))}</div>`; return; }
+  if (!append && placeFilter) $('list').insertAdjacentHTML('beforeend',
+    `<div class="empty">📍 ${esc(placeFilter.title)}의 상품 전부 <button class="offers" data-clear="1">← 묶어서 보기로 돌아가기</button></div>`);
+  if (!append && body.items.length === 0) $('list').innerHTML = '<div class="empty">조건에 맞는 상품이 없어요</div>';
+  $('list').insertAdjacentHTML('beforeend', body.items.map(card).join(''));
+  for (const it of body.items) {
+    byId.set(String(it.id), it);
+    if (it.latitude != null) {
+      const m = L.circleMarker([it.latitude, it.longitude], {
+        radius: 7, weight: 2, color: getComputedStyle(document.documentElement).getPropertyValue(it.source === 'MYREALTRIP' ? '--mrt' : '--tour'),
+        fillOpacity: 0.7 }).bindPopup(`<b>${esc(it.title)}</b><br>${won(it.price)}`);
+      m.on('click', () => highlight(it.id));
+      m.addTo(markers);
+      it._marker = m;
+    }
+  }
+  cursor = body.nextCursor;
+  $('more').hidden = !cursor;
+  updateHere();
+}
+
+function updateHere() {
+  if (here) { map.removeLayer(here); here = null; }
+  const pos = $('pos').value;
+  if (!pos) return;
+  const [lat, lng] = pos.split(',').map(Number);
+  here = L.marker([lat, lng]).addTo(map).bindTooltip('기준 위치');
+  if ($('radius').value) {
+    const c = L.circle([lat, lng], { radius: $('radius').value * 1000, fill: false, dashArray: '4' });
+    here = L.layerGroup([here, c]).addTo(map);
+    map.fitBounds(c.getBounds());
+  } else map.setView([lat, lng], 12);
+}
+
+function highlight(id) {
+  document.querySelectorAll('.card.hl').forEach(c => c.classList.remove('hl'));
+  const el = document.querySelector(`.card[data-id="${id}"]`);
+  if (el) { el.classList.add('hl'); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+}
+
+$('list').addEventListener('click', e => {
+  if (e.target.closest('a')) return;
+  const el = e.target.closest('.card'); if (!el) return;
+  const it = byId.get(el.dataset.id);
+  highlight(el.dataset.id);
+  if (it?._marker) { map.setView(it._marker.getLatLng(), 15); it._marker.openPopup(); }
+});
+['pos', 'radius', 'sort', 'category', 'minDiscount'].forEach(id => $(id).addEventListener('change', () => loadFeed(false)));
+$('more').onclick = () => loadFeed(true);
+
+// ---------- matching ----------
+let matchData = null;
+async function loadMatches() {
+  $('matchBody').innerHTML = '<tr><td colspan="5" class="empty">후보 계산 중…</td></tr>';
+  const r = await fetch('/api/admin/matches');
+  if (!r.ok) { $('matchBody').innerHTML = '<tr><td colspan="5" class="empty">확인용 API가 꺼져 있어요</td></tr>'; return; }
+  matchData = await r.json();
+  $('matchRule').textContent = `채택 규칙: 1등 ≥ ${matchData.minScore}, 1등 − 2등 ≥ ${matchData.minMargin}`;
+  renderMatches();
+}
+
+function verdict(row) {
+  if (!row.inScope) return ['dim', '대상 아님'];
+  if (row.matchedPlace) return ['ok', '매칭'];
+  if (row.bestScore == null || row.bestScore < matchData.minScore) return ['warn', '보류: 점수 낮음'];
+  return ['warn', '보류: 2등과 차이 작음'];
+}
+
+function renderMatches() {
+  const f = $('matchFilter').value;
+  const rows = matchData.rows.filter(r =>
+    f === 'all' || (f === 'matched' && r.matchedPlace) || (f === 'held' && r.inScope && !r.matchedPlace) || (f === 'out' && !r.inScope));
+  const sc = (v) => v == null ? '' : `<span class="num">${v.toFixed(2)}</span>`;
+  $('matchBody').innerHTML = rows.map(r => {
+    const [cls, text] = verdict(r);
+    return `<tr>
+      <td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a></td>
+      <td>${esc(r.category)}</td>
+      <td class="${cls}">${text}${r.matchedPlace ? `<br><span class="dim">${esc(r.matchedPlace)}</span>` : ''}</td>
+      <td>${esc(r.bestPlace ?? '-')} ${sc(r.bestScore)}</td>
+      <td class="dim">${esc(r.secondPlace ?? '-')} ${sc(r.secondScore)}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="5" class="empty">해당하는 상품이 없어요</td></tr>';
+}
+$('matchFilter').onchange = renderMatches;
+
+// ---------- runs ----------
+async function loadRuns() {
+  const r = await fetch('/api/admin/runs');
+  if (!r.ok) { $('runsBody').innerHTML = '<tr><td colspan="11" class="empty">확인용 API가 꺼져 있어요</td></tr>'; return; }
+  const rows = await r.json();
+  const cls = { SUCCESS: 'ok', SUSPICIOUS: 'warn', FAILED: 'bad' };
+  $('runsBody').innerHTML = rows.map(x => `<tr>
+    <td class="num">${esc(new Date(x.started_at).toLocaleString('ko-KR'))}</td>
+    <td>${esc(x.source)}</td><td class="${cls[x.status] || ''}">${esc(x.status)}</td>
+    <td class="num">${x.seconds}s</td><td class="num">${x.fetched_count}</td><td class="num">${x.skipped_count}</td>
+    <td class="num">${x.created_count}</td><td class="num">${x.updated_count}</td><td class="num">${x.expired_count}</td>
+    <td class="num">${x.baseline_count ?? '-'}</td><td class="dim">${esc(x.message ?? '')}</td></tr>`).join('');
+}
+
+loadSummary();
+loadFeed(false);
+</script>
+</body>
+</html>
