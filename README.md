@@ -11,18 +11,36 @@ docker compose up -d          # PostgreSQL 17 + PostGIS (db/Dockerfile로 직접
 ./gradlew test                # Testcontainers. compose 이미지(oneulmwohae-postgis:17)가 먼저 빌드돼 있어야 함
 ```
 
-## 확인 화면 (로컬)
+## 화면
+
+- `/` — 사용자 화면 (`static/index.html`). 내 위치나 기준 지역에서 가까운 순·할인(가격 인하) 순·마감 임박 순으로 목록과 지도를 보여준다. `/api/deals` 만 쓴다
+- `/admin` — 확인 화면 (`resources/admin/index.html`). 기본으로 꺼져 있고, 꺼져 있으면 화면과 `/api/admin/*` 모두 404
 
 ```bash
 ./gradlew bootRun --args='--oneulmwohae.admin.enabled=true'
-# http://localhost:8080
+# http://localhost:8080/admin
 ```
 
 - **피드**: 위치(해운대·광안리·서면·남포동·기장)·반경·정렬·카테고리를 바꿔 가며 목록과 지도를 함께 본다. 위치나 가격이 없는 상품은 ⚠ 표시
 - **매칭 검토**: 상품마다 1·2등 장소 후보와 점수, 매칭됐는지, 보류됐다면 이유(점수 낮음 / 2등과 차이 작음)
 - **수집 상태**: 소스별 수집 기록 (성공·수상함·실패, 건수, 걸린 시간)
 
-`/api/admin/*`는 인증이 없어서 기본으로 꺼져 있다.
+확인 화면은 인증이 없으므로 운영에서는 켜지 않는다.
+
+## 배포
+
+서버 한 대에 DB·앱·HTTPS 프록시(Caddy)를 compose 로 같이 올린다. 수집이 스케줄로 돌기 때문에(마이리얼트립은 한 번에 약 20분) 요청이 없으면 잠드는 호스팅에는 맞지 않는다.
+
+```bash
+cp .env.example .env          # DB_PASSWORD, SITE_ADDRESS(도메인), API 키 채우기
+docker compose -f compose.prod.yaml up -d --build
+```
+
+- `SITE_ADDRESS` 에 도메인을 넣으면 Caddy 가 인증서를 받아 https 로 연다. 브라우저의 "내 위치"는 https 에서만 동작한다
+- DB 포트와 `/actuator/*` 는 밖에 열지 않는다
+- DB 접속 정보는 `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` 환경변수로 넘긴다. 없으면 로컬 compose 기본값
+- 수집·매칭 주기(cron)는 서버 시간대와 상관없이 한국 시간 기준이다
+- 프로젝트 이름(`oneulmwohae-prod`)이 로컬 compose 와 달라서 컨테이너·볼륨이 섞이지 않는다
 
 ## 구조
 

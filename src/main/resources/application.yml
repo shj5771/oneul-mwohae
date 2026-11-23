@@ -5,9 +5,10 @@ spring:
   application:
     name: oneul-mwohae
   datasource:
-    url: jdbc:postgresql://localhost:5432/oneulmwohae
-    username: oneulmwohae
-    password: oneulmwohae
+    # 운영에서는 DB_URL / DB_USERNAME / DB_PASSWORD 환경변수로 넘긴다. 기본값은 로컬 compose 용
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/oneulmwohae}
+    username: ${DB_USERNAME:oneulmwohae}
+    password: ${DB_PASSWORD:oneulmwohae}
   jpa:
     open-in-view: false
     hibernate:
@@ -17,10 +18,17 @@ spring:
         jdbc:
           time_zone: UTC
 
+server:
+  # 수집 도중 재배포해도 처리 중인 요청은 끝내고 내려간다
+  shutdown: graceful
+  # 프록시(Caddy) 뒤에서 원래 주소·https 여부를 알 수 있게
+  forward-headers-strategy: framework
+
 oneulmwohae:
   collection:
     # 스케줄 수집 on/off. 테스트에서는 끈다.
     enabled: true
+    # cron 은 전부 한국 시간 기준 (CollectionScheduler.ZONE)
     cron: "0 0 */3 * * *"
     source-cron:
       # 호출 제한(분당 약 5회) 때문에 한 번 도는 데 10분 가까이 걸린다. 하루 한 번이면 가격 기록에 충분
@@ -70,7 +78,7 @@ oneulmwohae:
     lookback: 30d
     show-for: 14d
 
-  # 로컬 확인 화면용 API (/api/admin/*). 인증이 없으니 운영에서는 켜지 말 것
+  # 로컬 확인 화면(/admin)과 그 API(/api/admin/*). 인증이 없으니 운영에서는 켜지 말 것
   admin:
     enabled: false
 

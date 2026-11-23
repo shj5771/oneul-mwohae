@@ -12,6 +12,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.oneulmwohae.collect.CollectionProperties;
+import com.oneulmwohae.collect.CollectionScheduler;
 
 /** 장소 목록을 (오래됐으면) 새로 받고, 위치가 없는 상품을 매칭한다. */
 @Component
@@ -33,7 +34,7 @@ public class EnrichmentJob {
         this.collectionProperties = collectionProperties;
     }
 
-    @Scheduled(cron = "${oneulmwohae.matching.cron}")
+    @Scheduled(cron = "${oneulmwohae.matching.cron}", zone = CollectionScheduler.ZONE)
     public void run() {
         try {
             PlaceCatalog c = catalog.getIfAvailable();

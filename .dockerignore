@@ -1,0 +1,9 @@
+.git
+.gradle
+.idea
+build
+db
+docs
+.env
+.env.*
+*.iml

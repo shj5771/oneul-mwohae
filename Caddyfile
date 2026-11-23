@@ -1,0 +1,6 @@
+{$SITE_ADDRESS} {
+	encode gzip
+	# 상태 확인용 주소는 밖에 열지 않는다
+	respond /actuator/* 404
+	reverse_proxy app:8080
+}

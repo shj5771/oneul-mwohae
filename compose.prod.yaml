@@ -1,0 +1,56 @@
+# 서버 한 대에 DB + 앱 + HTTPS 프록시를 같이 올린다.
+#   cp .env.example .env   # 값 채우기
+#   docker compose -f compose.prod.yaml up -d --build
+# 로컬 compose.yaml 과 프로젝트 이름을 달리해서 컨테이너·볼륨이 섞이지 않게 한다
+name: oneulmwohae-prod
+
+services:
+  db:
+    build: ./db
+    image: oneulmwohae-postgis:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: oneulmwohae
+      POSTGRES_USER: oneulmwohae
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?.env 에 DB_PASSWORD 를 넣어 주세요}
+    volumes:
+      - oneulmwohae-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "oneulmwohae"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # 포트를 밖으로 열지 않는다. 앱만 내부 네트워크로 접속
+
+  app:
+    build: .
+    image: oneulmwohae-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/oneulmwohae
+      DB_USERNAME: oneulmwohae
+      DB_PASSWORD: ${DB_PASSWORD}
+      TOURAPI_SERVICE_KEY: ${TOURAPI_SERVICE_KEY:-}
+      MYREALTRIP_API_KEY: ${MYREALTRIP_API_KEY:-}
+
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # 도메인을 넣으면 Caddy 가 인증서를 자동으로 받아 https 로 연다. 비워 두면 http(80)만
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  oneulmwohae-db:
+  caddy-data:
