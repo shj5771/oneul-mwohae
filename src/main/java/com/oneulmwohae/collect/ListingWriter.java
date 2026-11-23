@@ -18,7 +18,7 @@ import com.oneulmwohae.listing.PriceSnapshotRepository;
 import com.oneulmwohae.listing.SourceType;
 
 /**
- * 수집 결과를 멱등하게 반영한다.
+ * 수집 결과를 멱등하게 반영한다. 한 번에({@link #write}) 또는 나눠서({@link #upsert} 여러 번 + {@link #finish}).
  * <ul>
  *   <li>(source, external_id) 기준 upsert — 같은 결과를 두 번 넣어도 그대로</li>
  *   <li>가격이 바뀐 경우에만 price_snapshot 한 줄</li>
@@ -49,10 +49,22 @@ public class ListingWriter {
         this.clock = clock;
     }
 
+    /** 한 번에 받아 온 수집 결과 전체를 반영한다 (배치를 쓰지 않는 소스용). */
     @Transactional
     public CollectionRun write(SourceType source, Instant startedAt, List<CollectedListing> items) {
+        Totals totals = upsert(source, items, null);
+        return finish(source, startedAt, totals, null);
+    }
+
+    /**
+     * 수집 결과 일부(또는 전부)를 상품·가격 이력에 반영한다. 여러 번 나눠 불러도 된다.
+     *
+     * @param seenSince 이 시각 이후 이미 반영된 상품은 건너뛴다 — 나눠서 저장할 때 같은 상품이 다른 검색에 또 나와도
+     *                  먼저 나온 것을 쓰기 위해. 한 번에 저장하면 null
+     */
+    @Transactional
+    public Totals upsert(SourceType source, List<CollectedListing> items, Instant seenSince) {
         Instant now = clock.instant();
-        listingRepository.clearPriceDropsBefore(source, now.minus(priceDrop.showFor()));
 
         // 유효하지 않은 항목과 같은 external_id 중복은 건너뛴다 (중복이면 마지막 것 사용).
         Map<String, CollectedListing> valid = new LinkedHashMap<>();
@@ -69,12 +81,17 @@ public class ListingWriter {
 
         int created = 0;
         int updated = 0;
+        int alreadySeen = 0;
         for (CollectedListing item : valid.values()) {
             Listing listing = existing.get(item.externalId());
             if (listing == null) {
                 listing = listingRepository.save(Listing.create(source, item, now));
                 snapshotRepository.save(PriceSnapshot.of(listing, now));
                 created++;
+                continue;
+            }
+            if (seenSince != null && !listing.getLastSeenAt().isBefore(seenSince)) {
+                alreadySeen++;
                 continue;
             }
             boolean priceChanged = listing.priceDiffers(item);
@@ -90,10 +107,25 @@ public class ListingWriter {
                 snapshotRepository.save(PriceSnapshot.of(listing, now));
             }
         }
+        // 이미 반영된 상품은 건수에서 뺀다 — 한 번에 저장하던 때의 건수(수상한 수집 기준)와 같은 뜻을 유지
+        return new Totals(items.size() - alreadySeen, skipped, created, updated);
+    }
 
+    /**
+     * 수집을 끝까지 마친 뒤에만 부른다: 수상한 수집인지 판정하고, 이번에 안 보인 상품을 만료시키고, 결과를 기록한다.
+     *
+     * @param startedAt 이 수집이 처음 시작된 시각. 재시작했더라도 처음 시각이어야 한다
+     *                  (재시작 시각을 주면 실패 전에 저장한 상품이 '안 보인 상품'으로 만료된다)
+     */
+    @Transactional
+    public CollectionRun finish(SourceType source, Instant startedAt, Totals totals, Long jobExecutionId) {
+        Instant now = clock.instant();
+        listingRepository.clearPriceDropsBefore(source, now.minus(priceDrop.showFor()));
+
+        int validCount = totals.fetched() - totals.skipped();
         Double baseline = runRepository.averageValidCountOfRecentSuccess(source.name(), properties.baselineRuns());
         Integer baselineCount = baseline == null ? null : (int) Math.round(baseline);
-        String suspicion = suspicion(valid.size(), baseline);
+        String suspicion = suspicion(validCount, baseline);
 
         CollectionStatus status;
         int expired = 0;
@@ -105,7 +137,24 @@ public class ListingWriter {
         }
 
         return runRepository.save(CollectionRun.finished(source, status, startedAt, clock.instant(),
-                items.size(), skipped, created, updated, expired, baselineCount, suspicion));
+                totals.fetched(), totals.skipped(), totals.created(), totals.updated(), expired, baselineCount, suspicion)
+                .ofJobExecution(jobExecutionId));
+    }
+
+    /** 도중에 실패한 수집을 기록한다. 실패 전까지 저장한 건수는 그대로 남긴다. */
+    public CollectionRun recordFailure(SourceType source, Instant startedAt, Throwable cause, Totals saved, Long jobExecutionId) {
+        return runRepository.save(CollectionRun.failed(source, startedAt, clock.instant(), cause, saved)
+                .ofJobExecution(jobExecutionId));
+    }
+
+    /** 수집 건수. fetched 는 건너뛴 것(skipped)을 포함한다. */
+    public record Totals(int fetched, int skipped, int created, int updated) {
+
+        public static final Totals ZERO = new Totals(0, 0, 0, 0);
+
+        public Totals plus(Totals o) {
+            return new Totals(fetched + o.fetched, skipped + o.skipped, created + o.created, updated + o.updated);
+        }
     }
 
     private static Integer min(Integer a, Integer b) {

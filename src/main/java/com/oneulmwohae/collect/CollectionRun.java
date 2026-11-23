@@ -45,6 +45,9 @@ public class CollectionRun {
     @Column(length = 1000)
     private String message;
 
+    /** 배치로 돈 수집이면 그 실행(BATCH_JOB_EXECUTION) 번호 */
+    private Long jobExecutionId;
+
     protected CollectionRun() {
     }
 
@@ -56,6 +59,21 @@ public class CollectionRun {
         r.finishedAt = finishedAt;
         r.message = truncate(e.getClass().getSimpleName() + ": " + e.getMessage());
         return r;
+    }
+
+    /** 도중에 실패했지만 그 전까지 저장한 것이 있는 경우. */
+    static CollectionRun failed(SourceType source, Instant startedAt, Instant finishedAt, Throwable e, ListingWriter.Totals saved) {
+        CollectionRun r = failed(source, startedAt, finishedAt, e);
+        r.fetchedCount = saved.fetched();
+        r.skippedCount = saved.skipped();
+        r.createdCount = saved.created();
+        r.updatedCount = saved.updated();
+        return r;
+    }
+
+    CollectionRun ofJobExecution(Long jobExecutionId) {
+        this.jobExecutionId = jobExecutionId;
+        return this;
     }
 
     static CollectionRun finished(SourceType source, CollectionStatus status, Instant startedAt, Instant finishedAt,
@@ -90,4 +108,5 @@ public class CollectionRun {
     public int getExpiredCount() { return expiredCount; }
     public Integer getBaselineCount() { return baselineCount; }
     public String getMessage() { return message; }
+    public Long getJobExecutionId() { return jobExecutionId; }
 }

@@ -2,17 +2,40 @@ package com.oneulmwohae.source.myrealtrip;
 
 import java.time.Clock;
 
+import org.springframework.batch.core.job.Job;
+import org.springframework.batch.core.launch.JobOperator;
+import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.PlatformTransactionManager;
 
-/** API 키가 설정돼 있을 때만 마이리얼트립 소스를 등록한다. */
+import com.oneulmwohae.collect.CollectionProperties;
+import com.oneulmwohae.collect.ListingWriter;
+
+/** API 키가 설정돼 있을 때만 마이리얼트립 수집을 등록한다. */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnExpression("!'${oneulmwohae.myrealtrip.api-key:}'.isBlank()")
 public class MyRealTripConfig {
 
     @Bean
-    MyRealTripSource myRealTripSource(MyRealTripProperties properties, Clock clock) {
-        return new MyRealTripSource(new HttpMcpClient(properties), properties, Sleeper.REAL, clock);
+    Job myRealTripCollectJob(JobRepository jobRepository, PlatformTransactionManager transactionManager,
+                             MyRealTripProperties properties, ListingWriter listingWriter, Clock clock) {
+        MyRealTripPageReader reader = new MyRealTripPageReader(new HttpMcpClient(properties), properties, Sleeper.REAL, clock);
+        return new MyRealTripCollectJob(jobRepository, transactionManager, reader, listingWriter, clock).build();
+    }
+
+    @Bean
+    MyRealTripCollectLauncher myRealTripCollectLauncher(JobOperator jobOperator, JobRepository jobRepository,
+                                                        Job myRealTripCollectJob, Clock clock) {
+        return new MyRealTripCollectLauncher(jobOperator, jobRepository, myRealTripCollectJob, clock);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "oneulmwohae.collection", name = "enabled", havingValue = "true")
+    MyRealTripCollectScheduler myRealTripCollectScheduler(MyRealTripCollectLauncher launcher,
+                                                          CollectionProperties collection, MyRealTripProperties properties) {
+        return new MyRealTripCollectScheduler(launcher, collection, properties);
     }
 }

@@ -13,10 +13,11 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.batch.infrastructure.item.ExecutionContext;
 
 import com.oneulmwohae.collect.CollectedListing;
 
-class MyRealTripSourceTest {
+class MyRealTripPageReaderTest {
 
     private static final java.time.Clock CLOCK = java.time.Clock.fixed(java.time.Instant.parse("2026-11-04T00:00:00Z"), java.time.ZoneOffset.UTC);
 
@@ -59,9 +60,9 @@ class MyRealTripSourceTest {
             }
             return page == 1 ? widget("3", "4") : EMPTY; // 3 은 ticket 에도 있음
         };
-        MyRealTripSource source = new MyRealTripSource(client, props(Map.of("ticket", "TICKET", "activity", "ACTIVITY")), fakeSleeper, CLOCK);
+        MyRealTripPageReader source = new MyRealTripPageReader(client, props(Map.of("ticket", "TICKET", "activity", "ACTIVITY")), fakeSleeper, CLOCK);
 
-        List<CollectedListing> items = source.fetch();
+        List<CollectedListing> items = fetch(source);
 
         assertThat(items).extracting(CollectedListing::externalId).containsExactly("1", "2", "3", "4");
         assertThat(items).filteredOn(i -> i.externalId().equals("3")).extracting(CollectedListing::category).containsExactly("TICKET");
@@ -91,10 +92,10 @@ class MyRealTripSourceTest {
                 default -> EMPTY;
             };
         };
-        MyRealTripSource source = new MyRealTripSource(client,
+        MyRealTripPageReader source = new MyRealTripPageReader(client,
                 props(Map.of("ticket", "TICKET", "class", "CLASS"), 3, List.of("해운대", "기장")), fakeSleeper, CLOCK);
 
-        List<CollectedListing> items = source.fetch();
+        List<CollectedListing> items = fetch(source);
 
         assertThat(items).extracting(CollectedListing::externalId).containsExactlyInAnyOrder("1", "2", "3", "4", "5", "6", "7", "8", "9");
         assertThat(items).filteredOn(i -> i.externalId().equals("5")).extracting(CollectedListing::category).containsExactly("TICKET");
@@ -111,7 +112,7 @@ class MyRealTripSourceTest {
             if (count[0] == 1) throw new RateLimitedException(Duration.ofSeconds(60));
             return (int) args.get("page") == 1 ? widget("1") : EMPTY;
         };
-        List<CollectedListing> items = new MyRealTripSource(client, props(Map.of("ticket", "TICKET")), fakeSleeper, CLOCK).fetch();
+        List<CollectedListing> items = fetch(new MyRealTripPageReader(client, props(Map.of("ticket", "TICKET")), fakeSleeper, CLOCK));
 
         assertThat(items).hasSize(1);
         assertThat(slept).contains(Duration.ofSeconds(61));
@@ -121,8 +122,34 @@ class MyRealTripSourceTest {
     void 호출_제한이_계속되면_포기하고_실패한다() {
         McpClient client = (tool, args) -> { throw new RateLimitedException(Duration.ofSeconds(60)); };
 
-        assertThatThrownBy(() -> new MyRealTripSource(client, props(Map.of("ticket", "TICKET")), fakeSleeper, CLOCK).fetch())
+        assertThatThrownBy(() -> fetch(new MyRealTripPageReader(client, props(Map.of("ticket", "TICKET")), fakeSleeper, CLOCK)))
                 .isInstanceOf(RateLimitedException.class);
+    }
+
+    @Test
+    void 저장해_둔_진행_위치에서_이어서_읽는다() throws Exception {
+        List<String> calls = new ArrayList<>();
+        McpClient client = (tool, args) -> {
+            calls.add(args.get("category") + ":" + args.get("page"));
+            int page = (int) args.get("page");
+            return page == 1 ? widget("1", "2") : page == 2 ? widget("3") : EMPTY;
+        };
+        MyRealTripProperties props = props(Map.of("ticket", "TICKET", "activity", "ACTIVITY"));
+
+        // ticket 1쪽까지 읽고 위치를 저장한 뒤 멈춘다
+        MyRealTripPageReader first = new MyRealTripPageReader(client, props, fakeSleeper, CLOCK);
+        first.open(new ExecutionContext());
+        first.read();
+        ExecutionContext saved = new ExecutionContext();
+        first.update(saved);
+
+        // 새로 만든 리더가 그 위치에서 이어 간다
+        calls.clear();
+        MyRealTripPageReader resumed = new MyRealTripPageReader(client, props, fakeSleeper, CLOCK);
+        resumed.open(saved);
+        while (resumed.read() != null) { }
+
+        assertThat(calls).containsExactly("ticket:2", "ticket:3", "activity:1", "activity:2", "activity:3");
     }
 
     @Test
@@ -131,7 +158,7 @@ class MyRealTripSourceTest {
                 + "[{\"type\":\"Text\",\"value\":\"링크 없는 상품\"}]}]}}";
         McpClient client = (tool, args) -> (int) args.get("page") == 1 ? broken : EMPTY;
 
-        List<CollectedListing> items = new MyRealTripSource(client, props(Map.of("ticket", "TICKET")), fakeSleeper, CLOCK).fetch();
+        List<CollectedListing> items = fetch(new MyRealTripPageReader(client, props(Map.of("ticket", "TICKET")), fakeSleeper, CLOCK));
 
         assertThat(items).hasSize(1);
         assertThat(items.getFirst().isValid()).isFalse();
@@ -165,6 +192,25 @@ class MyRealTripSourceTest {
 
     // --- helpers ---
 
+    /** 끝까지 읽어서 합친다. 같은 상품은 먼저 나온 것만 (저장 단계가 하는 일과 같다). */
+    private static List<CollectedListing> fetch(MyRealTripPageReader reader) throws Exception {
+        reader.open(new ExecutionContext());
+        Map<String, CollectedListing> byId = new LinkedHashMap<>();
+        List<CollectedListing> unparsable = new ArrayList<>();
+        for (List<CollectedListing> page = reader.read(); page != null; page = reader.read()) {
+            for (CollectedListing item : page) {
+                if (item.externalId() == null) {
+                    unparsable.add(item);
+                } else {
+                    byId.putIfAbsent(item.externalId(), item);
+                }
+            }
+        }
+        List<CollectedListing> all = new ArrayList<>(byId.values());
+        all.addAll(unparsable);
+        return all;
+    }
+
     private static final String EMPTY = "{\"success\":true,\"pagination\":{\"totalCount\":0},\"products\":[]}";
 
     private static String widget(String... ids) {
@@ -193,11 +239,11 @@ class MyRealTripSourceTest {
         if (categories.containsKey("ticket")) ordered.put("ticket", categories.get("ticket"));
         categories.forEach(ordered::putIfAbsent);
         return new MyRealTripProperties("k", "http://unused", "부산", ordered,
-                Duration.ofSeconds(13), Duration.ofSeconds(5), 20, 3, resultCap, List.of("price_asc"), areas);
+                Duration.ofSeconds(13), Duration.ofSeconds(5), 20, 3, resultCap, List.of("price_asc"), areas, "0 30 5 * * *");
     }
 
     private static String fixture(String name) {
-        try (var in = MyRealTripSourceTest.class.getResourceAsStream("/myrealtrip/" + name)) {
+        try (var in = MyRealTripPageReaderTest.class.getResourceAsStream("/myrealtrip/" + name)) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

@@ -38,7 +38,12 @@ public record MyRealTripProperties(
          * 잘린 카테고리를 나눠 검색할 지역. 검색할 때 기본 검색어를 앞에 붙인다(예: "부산 해운대").
          * 지역명만 단독으로 검색하면 비슷한 해외 상품까지 섞여 나온다 (2026-11-05 확인: 287개 중 부산 상품 18개).
          */
-        List<String> areaQueries
+        List<String> areaQueries,
+        /**
+         * 수집(source-cron.MYREALTRIP) 뒤에 같은 날짜로 다시 실행해 보는 시각. 한국 시간 기준.
+         * 수집이 실패했으면 이때 멈춘 곳부터 이어 가고, 성공했으면 아무 일도 없다.
+         */
+        String retryCron
 ) {
     public MyRealTripProperties {
         sorts = sorts == null ? List.of() : List.copyOf(sorts);
