@@ -2,12 +2,17 @@ package com.oneulmwohae.collect;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +27,7 @@ import com.oneulmwohae.listing.SourceType;
  * <ul>
  *   <li>(source, external_id) 기준 upsert — 같은 결과를 두 번 넣어도 그대로</li>
  *   <li>가격이 바뀐 경우에만 price_snapshot 한 줄</li>
+ *   <li>본 상품은 listing_seen 에 표시하고, 내용이 그대로면 상품 행은 쓰지 않는다</li>
  *   <li>이번에 안 보인 상품은 만료. 단, 수집량이 급감했으면(파서 깨짐 의심) 만료를 건너뛴다</li>
  * </ul>
  */
@@ -34,19 +40,32 @@ public class ListingWriter {
     private final CollectionProperties properties;
     private final PriceDropProperties priceDrop;
     private final Clock clock;
+    private final JdbcTemplate jdbc;
+    /**
+     * '이번 수집에서 봤다'는 표시를 상품 행(listing.last_seen_at)이 아니라 좁은 표(listing_seen)에 남긴다.
+     * 변동 없는 상품은 상품 행을 쓰지 않게 되어, 인덱스 8개를 매일 다시 쓰던 비용이 없어진다 (ScaleProbe 로 측정).
+     */
+    private volatile boolean seenInTable = true;
+
+    /** 측정용: 이전 방식(상품 행에 표시)과 비교할 때만 끈다. 운영 코드에서는 부르지 않는다. */
+    public void setSeenInTable(boolean seenInTable) {
+        this.seenInTable = seenInTable;
+    }
 
     public ListingWriter(ListingRepository listingRepository,
                          PriceSnapshotRepository snapshotRepository,
                          CollectionRunRepository runRepository,
                          CollectionProperties properties,
                          PriceDropProperties priceDrop,
-                         Clock clock) {
+                         Clock clock,
+                         JdbcTemplate jdbc) {
         this.listingRepository = listingRepository;
         this.snapshotRepository = snapshotRepository;
         this.runRepository = runRepository;
         this.properties = properties;
         this.priceDrop = priceDrop;
         this.clock = clock;
+        this.jdbc = jdbc;
     }
 
     /** 한 번에 받아 온 수집 결과 전체를 반영한다 (배치를 쓰지 않는 소스용). */
@@ -79,6 +98,14 @@ public class ListingWriter {
                 .findBySourceAndExternalIdIn(source, valid.keySet()).stream()
                 .collect(Collectors.toMap(Listing::getExternalId, Function.identity()));
 
+        Set<Long> seenInThisRun = Set.of();
+        if (seenInTable && seenSince != null && !existing.isEmpty()) {
+            seenInThisRun = new HashSet<>(jdbc.queryForList(
+                    "SELECT listing_id FROM listing_seen WHERE listing_id = ANY(?) AND seen_at >= ?", Long.class,
+                    existing.values().stream().map(Listing::getId).toArray(Long[]::new), Timestamp.from(seenSince)));
+        }
+        List<Long> seenNow = new ArrayList<>();
+
         int created = 0;
         int updated = 0;
         int alreadySeen = 0;
@@ -87,16 +114,19 @@ public class ListingWriter {
             if (listing == null) {
                 listing = listingRepository.save(Listing.create(source, item, now));
                 snapshotRepository.save(PriceSnapshot.of(listing, now));
+                seenNow.add(listing.getId());
                 created++;
                 continue;
             }
-            if (seenSince != null && !listing.getLastSeenAt().isBefore(seenSince)) {
+            if (seenSince != null && (seenInTable ? seenInThisRun.contains(listing.getId())
+                    : !listing.getLastSeenAt().isBefore(seenSince))) {
                 alreadySeen++;
                 continue;
             }
+            seenNow.add(listing.getId());
             boolean priceChanged = listing.priceDiffers(item);
             Integer oldPrice = listing.getPrice();
-            if (listing.refresh(item, now)) {
+            if (listing.refresh(item, now, !seenInTable)) {
                 updated++;
             }
             if (priceChanged) {
@@ -106,6 +136,12 @@ public class ListingWriter {
                 listing.recordPriceChange(lowest, now);
                 snapshotRepository.save(PriceSnapshot.of(listing, now));
             }
+        }
+        if (seenInTable && !seenNow.isEmpty()) {
+            jdbc.update("""
+                    INSERT INTO listing_seen (listing_id, seen_at) SELECT unnest(?::bigint[]), ?
+                    ON CONFLICT (listing_id) DO UPDATE SET seen_at = excluded.seen_at""",
+                    seenNow.toArray(Long[]::new), Timestamp.from(now));
         }
         // 이미 반영된 상품은 건수에서 뺀다 — 한 번에 저장하던 때의 건수(수상한 수집 기준)와 같은 뜻을 유지
         return new Totals(items.size() - alreadySeen, skipped, created, updated);
@@ -133,7 +169,13 @@ public class ListingWriter {
             status = CollectionStatus.SUSPICIOUS;
         } else {
             status = CollectionStatus.SUCCESS;
-            expired = listingRepository.expireNotSeenSince(source, startedAt, now);
+            expired = seenInTable
+                    ? jdbc.update("""
+                            UPDATE listing l SET status = 'EXPIRED', updated_at = ?
+                             WHERE l.source = ? AND l.status = 'ACTIVE'
+                               AND NOT EXISTS (SELECT 1 FROM listing_seen s WHERE s.listing_id = l.id AND s.seen_at >= ?)""",
+                            Timestamp.from(now), source.name(), Timestamp.from(startedAt))
+                    : listingRepository.expireNotSeenSince(source, startedAt, now);
         }
 
         return runRepository.save(CollectionRun.finished(source, status, startedAt, clock.instant(),

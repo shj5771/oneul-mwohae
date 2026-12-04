@@ -32,7 +32,7 @@ class CollectionServiceTest {
 
     @BeforeEach
     void clean() {
-        jdbc.execute("TRUNCATE price_snapshot, listing, collection_run RESTART IDENTITY");
+        jdbc.execute("TRUNCATE price_snapshot, listing_seen, listing, collection_run RESTART IDENTITY");
     }
 
     @Test
@@ -59,6 +59,20 @@ class CollectionServiceTest {
         assertThat(second.getUpdatedCount()).isZero();
         assertThat(listingRepository.count()).isEqualTo(1);
         assertThat(snapshotRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void 변동_없는_상품은_상품_행을_쓰지_않고_확인_표시만_갱신한다() {
+        collect(item("A", 50_000, 100_000));
+        String rowBefore = jdbc.queryForObject("SELECT xmin::text FROM listing", String.class);
+        java.sql.Timestamp seenBefore = jdbc.queryForObject("SELECT seen_at FROM listing_seen", java.sql.Timestamp.class);
+        tick();
+        collect(item("A", 50_000, 100_000));
+
+        // xmin 은 그 행을 마지막으로 쓴 트랜잭션 — 그대로면 두 번째 수집이 상품 행을 쓰지 않은 것
+        assertThat(jdbc.queryForObject("SELECT xmin::text FROM listing", String.class)).isEqualTo(rowBefore);
+        assertThat(jdbc.queryForObject("SELECT seen_at FROM listing_seen", java.sql.Timestamp.class)).isAfter(seenBefore);
+        assertThat(find("A").getStatus()).isEqualTo(ListingStatus.ACTIVE);
     }
 
     @Test

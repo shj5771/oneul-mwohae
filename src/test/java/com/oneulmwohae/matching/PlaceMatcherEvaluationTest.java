@@ -26,7 +26,7 @@ class PlaceMatcherEvaluationTest {
 
     @Test
     void 라벨_데이터로_정밀도와_재현율을_잰다() {
-        jdbc.execute("TRUNCATE price_snapshot, listing, collection_run, place RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE price_snapshot, listing_seen, listing, collection_run, place RESTART IDENTITY CASCADE");
         MatchingFixtures.loadPlaces(jdbc, clock.instant());
         List<MatchingFixtures.Label> labels = MatchingFixtures.labels();
         for (var l : labels) {

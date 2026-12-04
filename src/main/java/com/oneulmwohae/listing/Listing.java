@@ -92,10 +92,13 @@ public class Listing {
     /**
      * 이번 수집 결과를 반영한다.
      *
-     * @return 내용이 바뀌었으면 true. 그대로면 last_seen_at 만 갱신하고 false.
+     * @param touch false 면 내용이 그대로일 때 이 행을 건드리지 않는다 ('봤다'는 표시를 listing_seen 에 남기는 경우)
+     * @return 내용이 바뀌었으면 true
      */
-    public boolean refresh(CollectedListing c, Instant now) {
-        lastSeenAt = now;
+    public boolean refresh(CollectedListing c, Instant now, boolean touch) {
+        if (touch || status == ListingStatus.EXPIRED || !Objects.equals(contentHash, c.contentHash())) {
+            lastSeenAt = now;
+        }
         boolean revived = status == ListingStatus.EXPIRED;
         if (!revived && Objects.equals(contentHash, c.contentHash())) {
             return false;

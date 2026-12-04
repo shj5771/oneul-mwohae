@@ -33,7 +33,7 @@ class PlaceMatcherTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.execute("TRUNCATE price_snapshot, listing, collection_run, place RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE price_snapshot, listing_seen, listing, collection_run, place RESTART IDENTITY CASCADE");
         place("2815627", "롯데월드 어드벤처 부산", 35.1960, 129.2125);
         place("2496023", "키자니아 부산", 35.1690, 129.1300);
         place("3009050", "부산요트투어 고고요트", 35.1560, 129.1460);

@@ -30,7 +30,7 @@ class PriceDropTest {
 
     @BeforeEach
     void clean() {
-        jdbc.execute("TRUNCATE price_snapshot, listing, collection_run, place RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE price_snapshot, listing_seen, listing, collection_run, place RESTART IDENTITY CASCADE");
     }
 
     @Test
