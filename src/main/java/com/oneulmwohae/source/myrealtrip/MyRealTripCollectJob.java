@@ -20,6 +20,9 @@ import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.batch.infrastructure.item.ItemStream;
 import org.springframework.batch.infrastructure.item.ItemWriter;
 import org.springframework.batch.infrastructure.repeat.RepeatStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import com.oneulmwohae.collect.CollectedListing;
@@ -38,8 +41,10 @@ import com.oneulmwohae.listing.SourceType;
  */
 public class MyRealTripCollectJob {
 
+    private static final Logger log = LoggerFactory.getLogger(MyRealTripCollectJob.class);
     public static final String NAME = "myRealTripCollect";
     static final String FETCH_STEP = "fetch";
+    static final String FINISH_STEP = "finish";
     /** 이 수집이 처음 시작된 시각(ms). 재시작해도 바뀌지 않는다 — 만료 기준 */
     private static final String STARTED_AT = "startedAt";
 
@@ -73,8 +78,16 @@ public class MyRealTripCollectJob {
         return new JobBuilder(NAME, jobRepository)
                 .listener(new RunRecorder())
                 .start(fetch)
-                .next(new StepBuilder("finish", jobRepository).tasklet(finish, transactionManager).build())
+                .next(new StepBuilder(FINISH_STEP, jobRepository).tasklet(finish, transactionManager).build())
                 .build();
+    }
+
+    /** 실행 기록의 version 이 바뀌어 있으면(다른 인스턴스가 정리하고 넘겨받음) 청크 커밋이 낙관적 잠금 충돌로 롤백된다 */
+    static boolean fencedOut(Throwable failure) {
+        for (Throwable t = failure; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof OptimisticLockingFailureException) return true;
+        }
+        return false;
     }
 
     private static Instant startedAt(JobExecution job) {
@@ -142,6 +155,11 @@ public class MyRealTripCollectJob {
                 return;
             }
             List<Throwable> failures = job.getAllFailureExceptions();
+            if (failures.stream().anyMatch(MyRealTripCollectJob::fencedOut)) {
+                // 이 실행은 다른 인스턴스가 죽은 것으로 보고 넘겨받았다. 마지막 청크는 롤백됐고 수집은 넘겨받은 쪽이 기록한다
+                log.warn("마이리얼트립 수집 실행 #{} 은 다른 인스턴스가 넘겨받아 물러난다 (수집 기록을 남기지 않음)", job.getId());
+                return;
+            }
             Throwable cause = failures.isEmpty()
                     ? new IllegalStateException("수집이 " + job.getStatus() + " 상태로 끝남") : failures.getFirst();
             // 배치가 감싼 예외("Unable to process chunk") 말고 진짜 원인(호출 제한, HTTP 오류 등)을 남긴다

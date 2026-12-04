@@ -28,6 +28,11 @@ public record MyRealTripProperties(
         int maxPagesPerSearch,
         int maxRateLimitRetries,
         /**
+         * 호출 제한 응답의 retryAfter 를 이만큼까지만 기다린다. 더 길게 기다리라고 하면 그 실행은 실패로 끝내고 재시도 시각에 이어 간다.
+         * 청크 하나의 최대 길이({@link #maxChunkDuration()})를 정해 두어야 '진행 기록이 끊긴 실행'을 죽은 것으로 판단할 수 있다.
+         */
+        Duration maxRetryAfter,
+        /**
          * 검색 결과가 이 개수에 닿으면 잘린 것으로 보고, 같은 카테고리를 지역 검색어로 나눠 다시 검색한다.
          * 마이리얼트립은 20개에서 자른다.
          */
@@ -48,5 +53,16 @@ public record MyRealTripProperties(
     public MyRealTripProperties {
         sorts = sorts == null ? List.of() : List.copyOf(sorts);
         areaQueries = areaQueries == null ? List.of() : List.copyOf(areaQueries);
+        maxRetryAfter = maxRetryAfter == null ? Duration.ofSeconds(120) : maxRetryAfter;
+    }
+
+    /**
+     * 청크(호출 한 번) 하나가 가장 오래 걸리는 시간. 이 동안은 배치의 진행 기록(last_updated)이 갱신되지 않는다.
+     * 시도마다 호출 간격 + 연결·읽기 시간 제한, 시도 사이마다 호출 제한 대기.
+     */
+    public Duration maxChunkDuration() {
+        Duration attempt = requestInterval.plus(timeout.multipliedBy(2));
+        return attempt.multipliedBy(maxRateLimitRetries + 1L)
+                .plus(maxRetryAfter.plusSeconds(1).multipliedBy(maxRateLimitRetries));
     }
 }

@@ -78,6 +78,8 @@ oneulmwohae:
     timeout: 30s
     max-pages-per-search: 20
     max-rate-limit-retries: 3
+    # 호출 제한 대기 상한. 이보다 길게 기다리라고 하면 그 실행은 실패로 끝내고 재시도 시각(retry-cron)에 이어 간다
+    max-retry-after: 120s
     result-cap: 20
     sorts: [price_asc, review_score_desc, selling_count_desc]
     # 04:30 수집이 실패했으면 이어서 한다 (성공했으면 아무 일도 없음)

@@ -1,6 +1,7 @@
 package com.oneulmwohae.source.myrealtrip;
 
 import java.time.Clock;
+import java.time.Duration;
 
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.launch.JobOperator;
@@ -19,6 +20,8 @@ import com.oneulmwohae.collect.ListingWriter;
 @ConditionalOnExpression("!'${oneulmwohae.myrealtrip.api-key:}'.isBlank()")
 public class MyRealTripConfig {
 
+    static final Duration STALE_MARGIN = Duration.ofMinutes(1);
+
     @Bean
     Job myRealTripCollectJob(JobRepository jobRepository, PlatformTransactionManager transactionManager,
                              MyRealTripProperties properties, ListingWriter listingWriter, Clock clock) {
@@ -28,8 +31,11 @@ public class MyRealTripConfig {
 
     @Bean
     MyRealTripCollectLauncher myRealTripCollectLauncher(JobOperator jobOperator, JobRepository jobRepository,
-                                                        Job myRealTripCollectJob, Clock clock) {
-        return new MyRealTripCollectLauncher(jobOperator, jobRepository, myRealTripCollectJob, clock);
+                                                        Job myRealTripCollectJob, Clock clock,
+                                                        MyRealTripProperties properties) {
+        // 청크 하나가 가장 오래 걸리는 시간 + 인스턴스 사이 시계 차이 여유
+        Duration staleAfter = properties.maxChunkDuration().plus(STALE_MARGIN);
+        return new MyRealTripCollectLauncher(jobOperator, jobRepository, myRealTripCollectJob, clock, staleAfter);
     }
 
     @Bean

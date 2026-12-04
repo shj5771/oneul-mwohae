@@ -105,6 +105,23 @@ class MyRealTripPageReaderTest {
     }
 
     @Test
+    void retryAfter가_상한보다_길면_기다리지_않고_실패한다() {
+        // 청크 하나의 최대 길이가 정해져 있어야 다른 인스턴스가 '진행 기록이 끊긴 실행'을 죽은 것으로 판단할 수 있다
+        McpClient client = (tool, args) -> { throw new RateLimitedException(Duration.ofSeconds(600)); };
+
+        assertThatThrownBy(() -> fetch(new MyRealTripPageReader(client, props(Map.of("ticket", "TICKET")), fakeSleeper, CLOCK)))
+                .isInstanceOf(RateLimitedException.class);
+        assertThat(slept).noneMatch(d -> d.compareTo(Duration.ofSeconds(100)) > 0);
+    }
+
+    @Test
+    void 청크_하나의_최대_길이는_시도마다_간격과_시간_제한_시도_사이마다_호출_제한_대기다() {
+        MyRealTripProperties p = props(Map.of("ticket", "TICKET"), 20, List.of());
+        // (13초 + 5초 × 2) × 4번 시도 + (120초 + 1초) × 3번 대기
+        assertThat(p.maxChunkDuration()).isEqualTo(Duration.ofSeconds(23 * 4 + 121 * 3));
+    }
+
+    @Test
     void 호출_제한에_걸리면_retryAfter_만큼_기다렸다가_다시_시도한다() throws Exception {
         int[] count = {0};
         McpClient client = (tool, args) -> {
@@ -127,7 +144,7 @@ class MyRealTripPageReaderTest {
     }
 
     @Test
-    void 저장해_둔_진행_위치에서_이어서_읽는다() throws Exception {
+    void 다시_시작하면_읽던_검색의_1쪽부터_이어서_읽는다() throws Exception {
         List<String> calls = new ArrayList<>();
         McpClient client = (tool, args) -> {
             calls.add(args.get("category") + ":" + args.get("page"));
@@ -143,13 +160,13 @@ class MyRealTripPageReaderTest {
         ExecutionContext saved = new ExecutionContext();
         first.update(saved);
 
-        // 새로 만든 리더가 그 위치에서 이어 간다
+        // 새로 만든 리더는 끝난 검색은 건너뛰고, 읽던 검색(ticket)은 1쪽부터 다시 읽는다
         calls.clear();
         MyRealTripPageReader resumed = new MyRealTripPageReader(client, props, fakeSleeper, CLOCK);
         resumed.open(saved);
         while (resumed.read() != null) { }
 
-        assertThat(calls).containsExactly("ticket:2", "ticket:3", "activity:1", "activity:2", "activity:3");
+        assertThat(calls).containsExactly("ticket:1", "ticket:2", "ticket:3", "activity:1", "activity:2", "activity:3");
     }
 
     @Test
@@ -239,7 +256,7 @@ class MyRealTripPageReaderTest {
         if (categories.containsKey("ticket")) ordered.put("ticket", categories.get("ticket"));
         categories.forEach(ordered::putIfAbsent);
         return new MyRealTripProperties("k", "http://unused", "부산", ordered,
-                Duration.ofSeconds(13), Duration.ofSeconds(5), 20, 3, resultCap, List.of("price_asc"), areas, "0 30 5 * * *");
+                Duration.ofSeconds(13), Duration.ofSeconds(5), 20, 3, Duration.ofSeconds(120), resultCap, List.of("price_asc"), areas, "0 30 5 * * *");
     }
 
     private static String fixture(String name) {

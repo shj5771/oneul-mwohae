@@ -31,6 +31,6 @@ class MyRealTripWiringTest {
         assertThat(context.getBean(Job.class).getName()).isEqualTo(MyRealTripCollectJob.NAME);
         assertThat(context.getBeansOfType(MyRealTripCollectScheduler.class)).hasSize(1);
         // 시작할 때 이미 한 번 돌았다. 중단된 실행이 없으니 정리할 것도 없다
-        assertThat(context.getBean(MyRealTripCollectLauncher.class).recoverInterrupted()).isZero();
+        assertThat(context.getBean(MyRealTripCollectLauncher.class).recoverInterrupted()).isEmpty();
     }
 }

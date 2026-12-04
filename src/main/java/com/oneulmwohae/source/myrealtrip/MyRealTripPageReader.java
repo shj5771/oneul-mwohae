@@ -24,8 +24,7 @@ import com.oneulmwohae.collect.CollectedListing;
  * 정가·할인율·좌표는 주지 않아서 판매가(시작가)만 담는다. 할인은 가격 이력으로 직접 계산한다.
  *
  * <p>검색 계획은 미리 정해지지 않는다: 카테고리 검색이 상한에서 잘리면 정렬·지역 검색이 뒤따라 붙는다.
- * 그래서 "남은 검색 목록 + 지금 검색의 다음 페이지 + 지금까지 받은 개수"를 진행 위치로 저장하고,
- * 다시 시작하면 거기서 이어 간다. 같은 상품이 여러 검색에 나오는 것은 저장 쪽에서 먼저 나온 것만 쓴다.
+ * 그래서 "남은 검색 목록 + 지금 검색"을 진행 위치로 저장하고, 다시 시작하면 읽던 검색의 1쪽부터 이어 간다. 같은 상품이 여러 검색에 나오는 것은 저장 쪽에서 먼저 나온 것만 쓴다.
  */
 public class MyRealTripPageReader implements ItemStreamReader<List<CollectedListing>> {
 
@@ -83,11 +82,13 @@ public class MyRealTripPageReader implements ItemStreamReader<List<CollectedList
         context.getString(PENDING).lines().map(Search::decode).forEach(pending::add);
         String saved = context.getString(CURRENT);
         if (!saved.isEmpty()) {
+            // 읽던 검색은 저장된 쪽이 아니라 1쪽부터 다시 읽는다. 그사이 순위가 바뀌면 뒤쪽에 있던 상품이
+            // 이미 읽은 쪽으로 올라가 어느 쪽에서도 읽히지 않고, 마지막에 '안 보인 상품'으로 만료되기 때문이다
             current = Search.decode(saved);
-            page = context.getInt(PAGE);
-            found = context.getInt(FOUND);
-            log.info("마이리얼트립 수집을 이어서 시작: {} {} {}쪽부터, 남은 검색 {}개",
-                    current.query(), current.mrtCategory(), page, pending.size());
+            page = 1;
+            found = 0;
+            log.info("마이리얼트립 수집을 이어서 시작: {} {} 검색을 1쪽부터({}쪽까지 읽었음), 남은 검색 {}개",
+                    current.query(), current.mrtCategory(), context.getInt(PAGE) - 1, pending.size());
         }
     }
 
@@ -173,6 +174,10 @@ public class MyRealTripPageReader implements ItemStreamReader<List<CollectedList
                 return client.callTool(tool, args);
             } catch (RateLimitedException e) {
                 if (attempt >= properties.maxRateLimitRetries()) {
+                    throw e;
+                }
+                if (e.retryAfter().compareTo(properties.maxRetryAfter()) > 0) {
+                    // 청크 하나가 maxChunkDuration 을 넘기면 다른 인스턴스가 이 실행을 죽은 것으로 볼 수 있다
                     throw e;
                 }
                 Duration wait = e.retryAfter().plusSeconds(1);
