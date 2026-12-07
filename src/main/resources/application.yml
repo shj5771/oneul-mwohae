@@ -94,6 +94,11 @@ oneulmwohae:
   admin:
     enabled: false
 
+  daily:
+    # 판매 중 상품의 하루 기록(ListingDailyJob). 마이리얼트립 재시도(~08:30)가 끝난 뒤에 돈다. 테스트에서는 끈다
+    enabled: true
+    cron: "0 10 9 * * *"
+
   matching:
     enabled: true
     cron: "0 15 * * * *"
