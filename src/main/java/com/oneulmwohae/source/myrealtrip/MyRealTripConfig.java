@@ -14,6 +14,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import com.oneulmwohae.collect.CollectionProperties;
 import com.oneulmwohae.collect.ListingWriter;
+import com.oneulmwohae.common.RunningBatches;
 
 /** API 키가 설정돼 있을 때만 마이리얼트립 수집을 등록한다. */
 @Configuration(proxyBeanMethods = false)
@@ -24,9 +25,10 @@ public class MyRealTripConfig {
 
     @Bean
     Job myRealTripCollectJob(JobRepository jobRepository, PlatformTransactionManager transactionManager,
-                             MyRealTripProperties properties, ListingWriter listingWriter, Clock clock) {
+                             MyRealTripProperties properties, ListingWriter listingWriter, Clock clock,
+                             RunningBatches runningBatches) {
         MyRealTripPageReader reader = new MyRealTripPageReader(new HttpMcpClient(properties), properties, Sleeper.REAL, clock);
-        return new MyRealTripCollectJob(jobRepository, transactionManager, reader, listingWriter, clock).build();
+        return new MyRealTripCollectJob(jobRepository, transactionManager, reader, listingWriter, clock).build(runningBatches);
     }
 
     @Bean

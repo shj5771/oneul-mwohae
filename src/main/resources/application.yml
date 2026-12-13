@@ -25,6 +25,16 @@ spring:
         jdbc:
           time_zone: UTC
 
+  task:
+    scheduling:
+      shutdown:
+        # 블루그린 전환에서 옛 색을 내릴 때, 돌고 있는 스케줄 작업이 끝날 때까지 기다린다.
+        # 배치는 내려가기 시작할 때 멈추라는 표시를 받아(oneulmwohae.batch.stop-on-shutdown) 지금 청크까지만 하고 STOPPED 로 끝난다.
+        # 청크 하나가 이보다 오래 걸리면(마이리얼트립 호출 제한 대기) 끊기고, 다른 서버가 진행 기록으로 죽은 실행을 판정해 이어 간다.
+        # 컨테이너 종료 유예(stop_grace_period 90s)가 이보다 길어야 한다
+        await-termination: true
+        await-termination-period: 60s
+
 server:
   # 수집 도중 재배포해도 처리 중인 요청은 끝내고 내려간다
   shutdown: graceful
@@ -32,6 +42,11 @@ server:
   forward-headers-strategy: framework
 
 oneulmwohae:
+  batch:
+    # 내려갈 때(SIGTERM) 돌던 배치를 지금 청크까지만 하고 STOPPED 로 멈춘다 (RunningBatches).
+    # 끄면 예전처럼 스케줄 종료 대기 동안 끝나지 않은 배치가 '도는 중'으로 남는다. 리허설에서 전후 비교용
+    stop-on-shutdown: true
+
   collection:
     # 스케줄 수집 on/off. 테스트에서는 끈다.
     enabled: true
@@ -98,6 +113,10 @@ oneulmwohae:
     # 판매 중 상품의 하루 기록(ListingDailyJob). 마이리얼트립 재시도(~08:30)가 끝난 뒤에 돈다. 테스트에서는 끈다
     enabled: true
     cron: "0 10 9 * * *"
+    # 오늘 기록이 멈췄는지 보는 주기. 배포로 멈춘(STOPPED) 실행은 다음 주기에 바로 이어 간다
+    watch-interval: 1m
+    # 예고 없이 죽어 '도는 중'으로 남은 실행을 죽었다고 보는 기준(진행 기록이 이만큼 없으면)
+    stale-after: 5m
 
   matching:
     enabled: true

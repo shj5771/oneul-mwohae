@@ -64,6 +64,11 @@ public class MyRealTripCollectJob {
     }
 
     public Job build() {
+        return build(new JobExecutionListener[0]);
+    }
+
+    /** @param extra 함께 붙일 리스너 (예: 내려갈 때 멈추라고 표시하는 {@link com.oneulmwohae.common.RunningBatches}) */
+    public Job build(JobExecutionListener... extra) {
         Step fetch = new StepBuilder(FETCH_STEP, jobRepository)
                 .<List<CollectedListing>, List<CollectedListing>>chunk(1)
                 .reader(reader)
@@ -75,8 +80,10 @@ public class MyRealTripCollectJob {
             listingWriter.finish(SourceType.MYREALTRIP, startedAt(job), savedSoFar(job), job.getId());
             return RepeatStatus.FINISHED;
         };
-        return new JobBuilder(NAME, jobRepository)
-                .listener(new RunRecorder())
+        JobBuilder builder = new JobBuilder(NAME, jobRepository);
+        builder.listener(new RunRecorder());
+        for (JobExecutionListener l : extra) builder.listener(l);
+        return builder
                 .start(fetch)
                 .next(new StepBuilder(FINISH_STEP, jobRepository).tasklet(finish, transactionManager).build())
                 .build();

@@ -27,7 +27,7 @@ import com.oneulmwohae.listing.SourceType;
  */
 public class MyRealTripCollectScheduler implements SchedulingConfigurer {
 
-    static final Duration WATCH_INTERVAL = Duration.ofMinutes(5);
+    static final Duration WATCH_INTERVAL = Duration.ofMinutes(1);
 
     private final MyRealTripCollectLauncher launcher;
     private final CollectionProperties collection;
@@ -70,13 +70,14 @@ public class MyRealTripCollectScheduler implements SchedulingConfigurer {
 
     /**
      * 시작할 때는 진행 기록이 아직 최근이라 정리하지 못한 실행(방금 죽은 프로세스의 것)을 기준 시간이 지난 뒤 정리한다.
-     * 오늘 수집이었으면 재시도 시각을 기다리지 않고 바로 이어 간다.
+     * 오늘 수집이었으면 재시도 시각을 기다리지 않고 바로 이어 간다. 배포로 내려간 서버가 청크 경계에서 멈춘(STOPPED)
+     * 수집은 기준 시간을 기다리지 않고 바로 이어 간다.
      */
     void resumeInterrupted() {
         MDC.put("source", SourceType.MYREALTRIP.name());
         try {
             List<LocalDate> recovered = launcher.recoverInterrupted();
-            if (recovered.contains(launcher.today())) {
+            if (recovered.contains(launcher.today()) || launcher.stoppedOnShutdownToday()) {
                 launcher.runToday();
             }
         } finally {

@@ -3,7 +3,10 @@ package com.oneulmwohae.daily;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 import javax.sql.DataSource;
@@ -26,9 +29,14 @@ import org.springframework.batch.infrastructure.item.database.JdbcPagingItemRead
 import org.springframework.batch.infrastructure.item.database.Order;
 import org.springframework.batch.infrastructure.item.database.builder.JdbcPagingItemReaderBuilder;
 import org.springframework.batch.infrastructure.repeat.RepeatStatus;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+
+import com.oneulmwohae.common.BatchStartRace;
+import com.oneulmwohae.common.RunningBatches;
+import com.oneulmwohae.common.StaleExecutionRecovery;
 
 /**
  * 판매 중인 상품의 하루 기록(listing_daily)을 남기는 Job. 날짜가 Job 파라미터라 같은 날은 한 번만 성공한다.
@@ -40,6 +48,10 @@ import org.springframework.transaction.PlatformTransactionManager;
  * 상품 표를 직접 읽지 않는 이유: 도는 동안이나 실패 후 재시작 전에 판매 상태가 바뀌면 OFFSET·커서의 "몇 번째" 위치가 밀려
  * 누락·중복이 생기고, 그걸 피하려고 커서 하나로 끝까지 읽으면 긴 트랜잭션이 DB 전체의 VACUUM 을 막는다.
  * 실험: DailyReadProbe.
+ *
+ * <p>서버 2대(블루그린 전환 중에는 4개)가 같은 시각에 이 Job 을 부른다. 같은 날짜는 배치 실행 기록이 하나만 통과시키고,
+ * 진 쪽은 아무것도 하지 않는다. 도는 중에 서버가 죽으면 남은 실행을 다른 서버가 {@link #recoverInterrupted()} 로 정리하고 이어 간다.
+ * 배포로 내려가는 서버는 청크 경계에서 멈추고 STOPPED 를 남겨({@link RunningBatches}) 다른 서버가 기다리지 않고 이어 간다.
  */
 @Component
 public class ListingDailyJob {
@@ -57,19 +69,33 @@ public class ListingDailyJob {
     private final DataSource dataSource;
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    private final StaleExecutionRecovery recovery;
+    private final RunningBatches runningBatches;
 
+    /**
+     * @param staleAfter 진행 기록이 이보다 오래 없으면 죽은 실행으로 본다. 청크 하나(1,000건 INSERT 한 번)는 길어야 몇 초라
+     *                   몇 분이면 충분하고, 인스턴스 사이 시계 차이 여유도 들어 있다
+     */
     public ListingDailyJob(JobRepository jobRepository, JobOperator jobOperator,
                            PlatformTransactionManager transactionManager, DataSource dataSource,
-                           JdbcTemplate jdbc, Clock clock) {
+                           JdbcTemplate jdbc, Clock clock, RunningBatches runningBatches,
+                           @Value("${oneulmwohae.daily.stale-after:5m}") Duration staleAfter) {
         this.jobRepository = jobRepository;
         this.jobOperator = jobOperator;
         this.transactionManager = transactionManager;
         this.dataSource = dataSource;
         this.jdbc = jdbc;
         this.clock = clock;
+        this.runningBatches = runningBatches;
+        this.recovery = new StaleExecutionRecovery(jobOperator, jobRepository, NAME, "day",
+                List.of(FIX_STEP, RECORD_STEP, CLEAN_STEP), staleAfter, LocalDateTime::now);
     }
 
-    /** 그 날짜 기록을 시작하거나 실패한 곳부터 이어 간다. @return 이번 실행. 이미 끝났거나 도는 중이면 null */
+    /**
+     * 그 날짜 기록을 시작하거나 실패한 곳부터 이어 간다.
+     *
+     * @return 이번 실행. 이미 끝났거나, (이 인스턴스든 다른 인스턴스든) 도는 중이거나, 다른 인스턴스가 같은 순간에 시작했으면 null
+     */
     public JobExecution run(LocalDate day) throws Exception {
         try {
             JobExecution execution = jobOperator.start(build(day), parameters(day));
@@ -78,7 +104,23 @@ public class ListingDailyJob {
         } catch (JobInstanceAlreadyCompleteException | JobExecutionAlreadyRunningException e) {
             log.info("상품 일일 기록 {} 은 이미 끝났거나 도는 중이다", day);
             return null;
+        } catch (Exception e) {
+            if (BatchStartRace.lostToAnotherInstance(e)) {
+                log.info("상품 일일 기록 {} 을 다른 인스턴스가 같은 순간에 시작했다", day);
+                return null;
+            }
+            throw e;
         }
+    }
+
+    /** 서버가 죽어 '도는 중'으로 남은 실행을 실패로 정리한다. @return 정리된 실행의 날짜 */
+    public List<LocalDate> recoverInterrupted() {
+        return recovery.recover();
+    }
+
+    /** 서버가 내려가면서 청크 경계에서 멈춘(STOPPED) 날짜인가. 그렇다면 기다리지 않고 바로 이어 간다 */
+    public boolean stoppedOnShutdown(LocalDate day) {
+        return recovery.stoppedOnShutdown(day);
     }
 
     static JobParameters parameters(LocalDate day) {
@@ -105,7 +147,7 @@ public class ListingDailyJob {
                     return RepeatStatus.FINISHED;
                 }, transactionManager)
                 .build();
-        return new JobBuilder(NAME, jobRepository).start(fix).next(record).next(clean).build();
+        return new JobBuilder(NAME, jobRepository).listener(runningBatches).start(fix).next(record).next(clean).build();
     }
 
     /** 지금 판매 중인 상품을 그날의 기록 대상으로 고정한다. 이미 고정했으면 그대로 둔다. */
