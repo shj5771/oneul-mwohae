@@ -10,6 +10,7 @@ import javax.sql.DataSource;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.builder.JobBuilder;
@@ -79,6 +80,41 @@ public class ListingDailyJob {
             log.info("상품 일일 기록 {} 은 이미 끝났거나 도는 중이다", day);
             return null;
         }
+    }
+
+    /**
+     * 앱이 뜰 때 부른다. 이 앱은 서버 한 대에서 돌고 일일 기록은 이 프로세스만 돌린다. 그래서 뜨는 순간 '도는 중'(STARTING·STARTED)으로
+     * 남아 있는 실행은 이전 프로세스가 죽으면서 남긴 것이다. 그대로 두면 그 날짜는 "이미 도는 중"으로 거절돼 영영 이어 가지 못한다
+     * (거절은 INFO 로그 한 줄뿐이라 조용히 하루가 빠진다). 실패로 바꿔(recover) 이어 갈 수 있게 한다.
+     *
+     * <p>Spring Batch 6.0 은 JobInstance 와 첫 JobExecution 을 서로 다른 트랜잭션에서 만든다. 그 사이에 죽으면 실행이 하나도 없는
+     * JobInstance 만 남고, 그 날짜로 시작할 때마다 IllegalStateException(Cannot find any job execution for job instance)이 난다.
+     * 실행이 없으니 지워도 잃는 기록이 없다. (6.1 은 둘을 한 호출로 만든다)
+     */
+    public void recoverInterrupted() {
+        for (JobExecution execution : jobRepository.findRunningJobExecutions(NAME)) {
+            BatchStatus was = execution.getStatus();
+            jobOperator.recover(execution);
+            log.warn("상품 일일 기록 실행 #{}({}) 은 이전 프로세스가 끝내지 못했다. 실패로 정리해 이어 갈 수 있게 한다",
+                    execution.getId(), was);
+        }
+        int orphans = jdbc.update("""
+                DELETE FROM batch_job_instance i
+                 WHERE i.job_name = ? AND NOT EXISTS
+                       (SELECT 1 FROM batch_job_execution e WHERE e.job_instance_id = i.job_instance_id)""", NAME);
+        if (orphans > 0) {
+            log.warn("상품 일일 기록: 실행 기록 없이 남은 JobInstance {}개를 지웠다 (만드는 도중 프로세스가 죽음)", orphans);
+        }
+    }
+
+    /** 그 날짜를 시작했는데 끝내지 못했으면 이어 간다. 시작한 적이 없으면 아무것도 안 한다(정해진 시각에 시작한다). */
+    public JobExecution resumeIfUnfinished(LocalDate day) throws Exception {
+        JobExecution last = jobRepository.getLastJobExecution(NAME, parameters(day));
+        if (last == null || last.getStatus() == BatchStatus.COMPLETED) {
+            return null;
+        }
+        log.info("상품 일일 기록 {} 은 끝나지 않았다({}). 이어 간다", day, last.getStatus());
+        return run(day);
     }
 
     static JobParameters parameters(LocalDate day) {

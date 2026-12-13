@@ -1,6 +1,7 @@
 package com.oneulmwohae.daily;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.sql.Date;
 import java.time.LocalDate;
@@ -11,6 +12,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.JobExecution;
+import org.springframework.batch.core.job.JobInstance;
+import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -23,6 +27,7 @@ class ListingDailyJobTest {
 
     @Autowired ListingDailyJob job;
     @Autowired JdbcTemplate jdbc;
+    @Autowired JobRepository jobRepository;
 
     @BeforeEach
     void setUp() {
@@ -84,6 +89,30 @@ class ListingDailyJobTest {
 
         assertThat(job.run(day).getStatus()).isEqualTo(BatchStatus.COMPLETED);
         assertThat(recorded(day)).containsExactlyElementsOf(active);
+    }
+
+    @Test
+    void 죽은_프로세스가_남긴_실행과_실행_없는_JobInstance를_앱_시작_때_정리하고_이어_간다() throws Exception {
+        LocalDate stuck = LocalDate.of(2026, 12, 5);
+        LocalDate orphan = LocalDate.of(2026, 12, 6);
+        // 기록하다 죽은 프로세스가 남긴 STARTED 실행
+        JobInstance instance = jobRepository.createJobInstance(ListingDailyJob.NAME, ListingDailyJob.parameters(stuck));
+        JobExecution dead = jobRepository.createJobExecution(instance, ListingDailyJob.parameters(stuck), new ExecutionContext());
+        dead.setStatus(BatchStatus.STARTED);
+        jobRepository.update(dead);
+        // Spring Batch 6.0 이 JobInstance 를 만든 직후, 첫 실행을 만들기 전에 죽은 흔적
+        jobRepository.createJobInstance(ListingDailyJob.NAME, ListingDailyJob.parameters(orphan));
+
+        assertThat(job.run(stuck)).as("정리 전: 도는 중으로 보고 거절").isNull();
+        assertThatThrownBy(() -> job.run(orphan)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Cannot find any job execution");
+
+        job.recoverInterrupted();
+
+        assertThat(job.resumeIfUnfinished(stuck).getStatus()).isEqualTo(BatchStatus.COMPLETED);
+        assertThat(job.resumeIfUnfinished(orphan)).as("시작한 적 없는 날로 돌아간다").isNull();
+        assertThat(job.run(orphan).getStatus()).isEqualTo(BatchStatus.COMPLETED);
+        assertThat(recorded(stuck)).isEqualTo(activeIds());
     }
 
     private List<Long> activeIds() {

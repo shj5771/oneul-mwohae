@@ -7,6 +7,8 @@ import java.time.ZoneId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -27,10 +29,28 @@ public class ListingDailyScheduler {
         this.clock = clock;
     }
 
+    /**
+     * 앱이 뜰 때: 이전 프로세스가 기록하다 죽었으면 정리하고, 오늘 기록이 끝나지 않았으면 이어 간다.
+     * (어제 이전 날짜는 이어 가지 않는다. 그날 판매 중 목록을 고정하지 못했으면 지금 상태로 대신 채울 수 없다)
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    public void onStartup() {
+        try {
+            job.recoverInterrupted();
+            job.resumeIfUnfinished(today());
+        } catch (Exception e) {
+            log.error("상품 일일 기록 시작 시 정리 실패", e);
+        }
+    }
+
+    private LocalDate today() {
+        return LocalDate.now(clock.withZone(ZoneId.of(CollectionScheduler.ZONE)));
+    }
+
     @Scheduled(cron = "${oneulmwohae.daily.cron}", zone = CollectionScheduler.ZONE)
     public void run() {
         try {
-            job.run(LocalDate.now(clock.withZone(ZoneId.of(CollectionScheduler.ZONE))));
+            job.run(today());
         } catch (Exception e) {
             log.error("상품 일일 기록 실패", e);
         }
