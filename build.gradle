@@ -46,4 +46,6 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // DailyCrashRerunProbe 가 실제 앱을 자식 프로세스로 띄울 때 쓰는 클래스패스
+    systemProperty 'probe.classpath', sourceSets.test.runtimeClasspath.asPath
 }
