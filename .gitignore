@@ -5,3 +5,11 @@ build/
 .DS_Store
 .env
 probe-data/
+# 배포: terraform 상태·변수(비밀번호), 서버 접속 정보, 리허설 결과
+deploy/aws/terraform/.terraform/
+deploy/aws/terraform/*.tfstate*
+deploy/aws/terraform/*.tfvars
+deploy/aws/app.env
+deploy/local-ha/state/
+deploy/local-ha/lb/Caddyfile
+deploy/local-ha/lb/active

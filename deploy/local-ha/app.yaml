@@ -1,0 +1,23 @@
+# 리허설용 앱 한 벌(서버 하나의 색 하나). AWS 의 deploy/aws/compose.app.yaml 과 같은 역할
+services:
+  app:
+    image: ${IMAGE:?}
+    container_name: oneul-ha-${SERVER:?}-${COLOR:?}
+    environment:
+      DB_URL: jdbc:postgresql://oneul-ha-db:5432/oneulmwohae
+      DB_USERNAME: oneulmwohae
+      DB_PASSWORD: oneulmwohae
+      INSTANCE_ID: app-${SERVER}-${COLOR}
+      # 리허설: 스케줄 작업을 매분 깨워서 "인스턴스가 여럿이어도 회차마다 한 번"을 몇 분 안에 확인한다
+      ONEULMWOHAE_MATCHING_CRON: "0 * * * * *"
+      ONEULMWOHAE_DAILY_CRON: ${DAILY_CRON:-30 * * * * *}
+      # 내려갈 때 돌던 배치를 청크 경계에서 멈출지 (rehearse-shutdown.sh 가 켬/끔을 비교한다)
+      ONEULMWOHAE_BATCH_STOP_ON_SHUTDOWN: ${STOP_ON_SHUTDOWN:-true}
+    stop_grace_period: 90s
+    mem_limit: 768m
+    networks: [ha]
+
+networks:
+  ha:
+    external: true
+    name: oneul-ha

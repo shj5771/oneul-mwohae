@@ -1,0 +1,36 @@
+# 내 컴퓨터에서 고가용성 구성을 흉내 내는 리허설 환경 (deploy/local-ha/rehearse.sh 가 쓴다)
+#   ALB  → Caddy(oneul-ha-lb, localhost:8088). 헬스체크 주기·실패 횟수를 ALB 설정과 같게 둔다
+#   RDS  → PostgreSQL 컨테이너(oneul-ha-db)
+#   서버 a·b 의 blue·green → 앱 컨테이너 oneul-ha-<서버>-<색> (app.yaml)
+# 실제 AWS 와 다른 점: 서버 두 대가 한 컴퓨터 안의 컨테이너라 "서버째 정전"은 컨테이너 강제 종료로 흉내 낸다
+name: oneul-ha
+
+services:
+  db:
+    image: oneulmwohae-postgis:17
+    container_name: oneul-ha-db
+    environment:
+      POSTGRES_DB: oneulmwohae
+      POSTGRES_USER: oneulmwohae
+      POSTGRES_PASSWORD: oneulmwohae
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "oneulmwohae"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    ports:
+      - "5442:5432"   # 리허설 결과를 조회하려고 연다
+    networks: [ha]
+
+  lb:
+    image: caddy:2
+    container_name: oneul-ha-lb
+    ports:
+      - "8088:80"
+    volumes:
+      - ./lb:/etc/caddy   # Caddyfile 은 target.sh 가 만든다(지금 색에 따라)
+    networks: [ha]
+
+networks:
+  ha:
+    name: oneul-ha
