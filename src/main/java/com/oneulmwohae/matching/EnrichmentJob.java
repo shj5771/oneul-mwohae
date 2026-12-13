@@ -1,5 +1,7 @@
 package com.oneulmwohae.matching;
 
+import java.time.ZoneId;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -13,8 +15,9 @@ import org.springframework.stereotype.Component;
 
 import com.oneulmwohae.collect.CollectionProperties;
 import com.oneulmwohae.collect.CollectionScheduler;
+import com.oneulmwohae.common.ScheduledSlots;
 
-/** 장소 목록을 (오래됐으면) 새로 받고, 위치가 없는 상품을 매칭한다. */
+/** 장소 목록을 (오래됐으면) 새로 받고, 위치가 없는 상품을 매칭한다. 서버가 여러 대라 회차마다 한 대만 돈다 ({@link ScheduledSlots}). */
 @Component
 @ConditionalOnProperty(prefix = "oneulmwohae.matching", name = "enabled", havingValue = "true")
 public class EnrichmentJob {
@@ -25,16 +28,25 @@ public class EnrichmentJob {
     private final PlaceMatcher matcher;
     private final MatchingProperties properties;
     private final CollectionProperties collectionProperties;
+    private final ScheduledSlots slots;
 
     public EnrichmentJob(ObjectProvider<PlaceCatalog> catalog, PlaceMatcher matcher,
-                         MatchingProperties properties, CollectionProperties collectionProperties) {
+                         MatchingProperties properties, CollectionProperties collectionProperties,
+                         ScheduledSlots slots) {
         this.catalog = catalog;
         this.matcher = matcher;
         this.properties = properties;
         this.collectionProperties = collectionProperties;
+        this.slots = slots;
     }
 
     @Scheduled(cron = "${oneulmwohae.matching.cron}", zone = CollectionScheduler.ZONE)
+    public void scheduled() {
+        if (slots.claim("matching", properties.cron(), ZoneId.of(CollectionScheduler.ZONE))) {
+            run();
+        }
+    }
+
     public void run() {
         try {
             PlaceCatalog c = catalog.getIfAvailable();
@@ -48,7 +60,7 @@ public class EnrichmentJob {
         }
     }
 
-    /** 시작 시 수집(CollectionScheduler)이 끝난 뒤에 돈다. */
+    /** 시작 시 수집(CollectionScheduler)이 끝난 뒤에 돈다. 로컬 확인용(run-on-startup)이라 회차 없이 서버마다 돈다. */
     @EventListener(ApplicationReadyEvent.class)
     @Order(Ordered.LOWEST_PRECEDENCE)
     public void runOnStartup() {

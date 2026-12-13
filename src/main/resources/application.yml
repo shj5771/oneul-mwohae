@@ -47,6 +47,9 @@ oneulmwohae:
     # 끄면 예전처럼 스케줄 종료 대기 동안 끝나지 않은 배치가 '도는 중'으로 남는다. 리허설에서 전후 비교용
     stop-on-shutdown: true
 
+  # 이 인스턴스 이름 (예: app-a-green). 스케줄 회차를 누가 맡았는지 남기는 데 쓴다. 없으면 컨테이너 호스트 이름
+  instance-id: ${INSTANCE_ID:${HOSTNAME:local}}
+
   collection:
     # 스케줄 수집 on/off. 테스트에서는 끈다.
     enabled: true
