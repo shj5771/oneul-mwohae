@@ -1,0 +1,16 @@
+# 서버 한 대에서 색 하나(blue 또는 green)를 띄운다. bluegreen.sh 가 색마다 env 파일을 만들어 부른다:
+#   docker compose --env-file green.env -p oneul-green -f compose.app.yaml up -d
+# DB 접속 정보와 API 키는 같은 폴더의 app.env 에 둔다 (git 제외, app.env.example 참고)
+services:
+  app:
+    image: ${IMAGE:?}
+    restart: unless-stopped
+    env_file: app.env
+    environment:
+      INSTANCE_ID: app-${SERVER:?}-${COLOR:?}
+    ports:
+      - "${PORT:?}:8080"
+    # 옛 색을 멈출 때: 스케줄 작업이 끝나길 최대 60초 기다린다(application.yml). 그보다 넉넉하게
+    stop_grace_period: 90s
+    # 전환 중에는 한 서버에 앱이 둘이다. 제한이 없으면 JVM 이 서버 메모리 전체를 기준으로 힙을 잡아 둘이 합쳐 넘친다
+    mem_limit: 768m
