@@ -491,7 +491,7 @@ class DailyReadProbe {
     // ---- 준비와 측정 ----
 
     private void reset(int n) {
-        jdbc.execute("TRUNCATE price_snapshot, listing_seen, listing, collection_run, listing_daily, listing_daily_target, "
+        jdbc.execute("TRUNCATE price_snapshot, listing_seen, listing, collection_run, listing_daily, listing_daily_target, listing_daily_fix, "
                 + "probe_written, probe_ref RESTART IDENTITY");
         jdbc.update("""
                 INSERT INTO listing (source, external_id, title, url, category, price, status, content_hash,

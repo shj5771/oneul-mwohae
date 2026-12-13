@@ -31,7 +31,7 @@ class ListingDailyJobTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.execute("TRUNCATE price_snapshot, listing_seen, listing, collection_run, listing_daily, listing_daily_target RESTART IDENTITY");
+        jdbc.execute("TRUNCATE price_snapshot, listing_seen, listing, collection_run, listing_daily, listing_daily_target, listing_daily_fix RESTART IDENTITY");
         jdbc.update("""
                 INSERT INTO listing (source, external_id, title, url, category, price, status, content_hash,
                                      first_seen_at, last_seen_at, updated_at)
@@ -92,6 +92,41 @@ class ListingDailyJobTest {
     }
 
     @Test
+    void 대상_고정이_다시_돌아도_처음_고정한_목록_그대로다() {
+        LocalDate day = LocalDate.of(2026, 12, 3);
+        List<Long> active = activeIds();
+        assertThat(ListingDailyJob.fixTargets(jdbc, day)).isEqualTo(active.size());
+
+        // 고정 커밋 뒤, 스텝 완료를 적기 전에 죽었다가 다시 도는 경우: 그사이 새 상품이 생겼다
+        insertNewListings(20);
+        assertThat(ListingDailyJob.fixTargets(jdbc, day)).isEqualTo(-1);
+        assertThat(jdbc.queryForList("SELECT listing_id FROM listing_daily_target WHERE day = ? ORDER BY listing_id",
+                Long.class, Date.valueOf(day))).isEqualTo(active);
+    }
+
+    @Test
+    void 기록이_조용히_빠지면_대사에서_실패하고_대상_표를_남긴다() throws Exception {
+        LocalDate day = LocalDate.of(2026, 12, 4);
+        long dropped = activeIds().get(777);
+        // 오류 없이 한 줄이 사라지는 경우 (트리거가 그 행만 버린다)
+        jdbc.execute("""
+                CREATE FUNCTION fail_once() RETURNS trigger AS $$
+                BEGIN
+                    IF NEW.listing_id = %d THEN RETURN NULL; END IF;
+                    RETURN NEW;
+                END $$ LANGUAGE plpgsql""".formatted(dropped));
+        jdbc.execute("CREATE TRIGGER fail_once BEFORE INSERT ON listing_daily FOR EACH ROW EXECUTE FUNCTION fail_once()");
+
+        JobExecution execution = job.run(day);
+
+        assertThat(execution.getStatus()).isEqualTo(BatchStatus.FAILED);
+        assertThat(execution.getAllFailureExceptions()).anySatisfy(e ->
+                assertThat(e).hasMessageContaining("대사 불일치").hasMessageContaining("기록 없음 1건"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM listing_daily_target WHERE day = ?", Long.class,
+                Date.valueOf(day))).isEqualTo(activeIds().size());
+    }
+
+    @Test
     void 죽은_프로세스가_남긴_실행과_실행_없는_JobInstance를_앱_시작_때_정리하고_이어_간다() throws Exception {
         LocalDate stuck = LocalDate.of(2026, 12, 5);
         LocalDate orphan = LocalDate.of(2026, 12, 6);
@@ -113,6 +148,14 @@ class ListingDailyJobTest {
         assertThat(job.resumeIfUnfinished(orphan)).as("시작한 적 없는 날로 돌아간다").isNull();
         assertThat(job.run(orphan).getStatus()).isEqualTo(BatchStatus.COMPLETED);
         assertThat(recorded(stuck)).isEqualTo(activeIds());
+    }
+
+    private void insertNewListings(int count) {
+        jdbc.update("""
+                INSERT INTO listing (source, external_id, title, url, category, price, status, content_hash,
+                                     first_seen_at, last_seen_at, updated_at)
+                SELECT 'FRIP', 'N' || g, '새 상품', 'https://example.com/n/' || g, 'TICKET', 10000, 'ACTIVE', md5('n' || g),
+                       now(), now(), now() FROM generate_series(1, ?) g""", count);
     }
 
     private List<Long> activeIds() {
